@@ -31,11 +31,11 @@ MQTT_BROKER = "broker.hivemq.com"
 MQTT_TOPIC = "dijitalikiz/lab1/led"
 
 # 🔑 Firebase Admin init (ENV'den)
-cred_json = json.loads(os.getenv("FIREBASE_CREDENTIALS"))
-cred = credentials.Certificate(cred_json)
+# cred_json = json.loads(os.getenv("FIREBASE_CREDENTIALS"))
+# cred = credentials.Certificate(cred_json)
 
-if not firebase_admin._apps:
-    firebase_admin.initialize_app(cred)
+# if not firebase_admin._apps:
+#     firebase_admin.initialize_app(cred)
 
 # 🌍 ENV
 SUPABASE_URL = os.getenv("SUPABASE_URL")
@@ -56,6 +56,8 @@ headers = {
 
 # 📲 PUSH
 def send_push(title, body):
+
+    FIREBASE_PUSH_ENABLED = False  # Geçici olarak kapalı
 
     try:
         r = requests.get(
