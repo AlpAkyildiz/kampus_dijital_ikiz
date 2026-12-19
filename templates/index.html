@@ -76,7 +76,30 @@ body {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 16px;
+    gap: 12px;
+    flex-wrap: wrap;
 }
+
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.bridge-btn {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+    background: #475569;
+    color: #ffffff;
+    transition: opacity 0.2s ease;
+}
+
+.bridge-btn:hover { opacity: 0.9; }
+.bridge-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .tab-content { display: none; flex: 1; }
 .tab-content.active { display: flex; flex-direction: column; }
@@ -141,10 +164,15 @@ body {
 
 <!-- ANA İÇERİK -->
 <div class="main-content">
-    
+
     <div class="header-bar">
         <h1 id="page-title">ThingsBoard Canlı Panosu</h1>
-        <div style="color: var(--text-muted); font-size: 0.85rem;">Son Güncelleme: <span id="time">-</span></div>
+        <div class="header-right">
+            <button id="bridgeToggleBtn" class="bridge-btn" onclick="toggleBridge()">
+                ⏳ Durum kontrol ediliyor...
+            </button>
+            <div style="color: var(--text-muted); font-size: 0.85rem;">Son Güncelleme: <span id="time">-</span></div>
+        </div>
     </div>
 
     <!-- TAB 1: THINGSBOARD IFRAME (ANA EKRAN) -->
@@ -202,7 +230,7 @@ async function sendControl(action) {
     try {
         let res = await fetch(`/api/light/${action}`, { method: 'POST' });
         let result = await res.json();
-        
+
         if (res.ok && result.status === "ok") {
             let isOn = action === 'on';
             statusElem.innerText = `Komut Gönderildi: ${isOn ? 'AÇIK' : 'KAPALI'}`;
@@ -216,6 +244,62 @@ async function sendControl(action) {
         statusElem.innerText = "Sunucuya ulaşılamadı!";
         statusElem.style.color = "#ef4444";
     }
+}
+
+// VERİ AKIŞI (BRIDGE) BAŞLAT / DURDUR KONTROLÜ
+let bridgeActive = false;
+
+function renderBridgeButton() {
+    const btn = document.getElementById("bridgeToggleBtn");
+    if (!btn) return;
+    if (bridgeActive) {
+        btn.textContent = "⏹ Veri Akışını Durdur";
+        btn.style.background = "#dc2626";
+    } else {
+        btn.textContent = "▶ Veri Akışını Başlat";
+        btn.style.background = "#16a34a";
+    }
+    btn.disabled = false;
+}
+
+async function loadBridgeStatus() {
+    const btn = document.getElementById("bridgeToggleBtn");
+    try {
+        const res = await fetch("/api/bridge/status?t=" + Date.now());
+        if (!res.ok) throw new Error("Durum alınamadı");
+        const data = await res.json();
+        bridgeActive = Boolean(data.active);
+        renderBridgeButton();
+    } catch (err) {
+        console.error("Bridge durum hatası:", err);
+        if (btn) {
+            btn.textContent = "⚠️ Durum Alınamadı";
+            btn.style.background = "#475569";
+            btn.disabled = false;
+        }
+    }
+}
+
+async function toggleBridge() {
+    const btn = document.getElementById("bridgeToggleBtn");
+    btn.disabled = true;
+    btn.textContent = "⏳ Güncelleniyor...";
+    try {
+        const res = await fetch("/api/bridge/toggle", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ active: !bridgeActive })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            bridgeActive = Boolean(data.active);
+        } else {
+            console.error("Bridge toggle yanıt hatası:", data);
+        }
+    } catch (err) {
+        console.error("Bridge değiştirme hatası:", err);
+    }
+    renderBridgeButton();
 }
 
 // SİSTEM OLAYLARI
@@ -239,6 +323,7 @@ async function loadEvents(){
     }
 }
 
+loadBridgeStatus();
 loadEvents();
 setInterval(loadEvents, 5000);
 </script>

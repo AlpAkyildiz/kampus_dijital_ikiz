@@ -301,6 +301,53 @@ def history():
 def manifest():
     return app.send_static_file("manifest.json")
 
+@app.route("/api/bridge/status", methods=["GET"])
+def get_bridge_status():
+    try:
+        sb_url = (os.getenv("SUPABASE_URL") or "").rstrip("/")
+        sb_key = os.getenv("SUPABASE_KEY")
+        sb_headers = {
+            "apikey": sb_key,
+            "Authorization": f"Bearer {sb_key}"
+        }
+        res = requests.get(
+            f"{sb_url}/rest/v1/system_settings?id=eq.1&select=bridge_active",
+            headers=sb_headers,
+            timeout=10
+        )
+        data = res.json()
+        active = bool(data[0].get("bridge_active")) if res.status_code == 200 and data else False
+        return jsonify({"active": active})
+    except Exception as e:
+        return jsonify({"active": False, "error": str(e)}), 500
+
+
+@app.route("/api/bridge/toggle", methods=["POST"])
+def toggle_bridge():
+    try:
+        body = request.get_json(silent=True) or {}
+        new_state = bool(body.get("active"))
+
+        sb_url = (os.getenv("SUPABASE_URL") or "").rstrip("/")
+        sb_key = os.getenv("SUPABASE_KEY")
+        sb_headers = {
+            "apikey": sb_key,
+            "Authorization": f"Bearer {sb_key}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation"
+        }
+        res = requests.patch(
+            f"{sb_url}/rest/v1/system_settings?id=eq.1",
+            headers=sb_headers,
+            json={"bridge_active": new_state},
+            timeout=10
+        )
+        if res.status_code in (200, 204):
+            return jsonify({"ok": True, "active": new_state})
+        return jsonify({"ok": False, "error": res.text}), res.status_code
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port)

@@ -5,9 +5,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_URL = (os.getenv("SUPABASE_URL") or "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-THINGSBOARD_HOST = os.getenv("THINGSBOARD_HOST", "http://localhost:8080")
+THINGSBOARD_HOST = (os.getenv("THINGSBOARD_HOST") or "http://localhost:8080").rstrip("/")
 THINGSBOARD_ACCESS_TOKEN = os.getenv("THINGSBOARD_ACCESS_TOKEN")
 
 headers = {
@@ -15,50 +15,86 @@ headers = {
     "Authorization": f"Bearer {SUPABASE_KEY}"
 }
 
+last_sent_key = None
+was_paused = False
+
+
+def is_bridge_active():
+    res = requests.get(
+        f"{SUPABASE_URL}/rest/v1/system_settings?id=eq.1&select=bridge_active",
+        headers=headers,
+        timeout=10
+    )
+    if res.status_code == 200:
+        rows = res.json()
+        if rows and len(rows) > 0:
+            return bool(rows[0].get("bridge_active"))
+    return False
+
+
 print("🚀 Supabase -> ThingsBoard Köprüsü Başlatıldı!")
 
 while True:
     try:
+        # 1. Koruma: Sitedeki buton açık mı kontrol et
+        if not is_bridge_active():
+            if not was_paused:
+                print("⏸️ Veri akışı duraklatıldı (site üzerinden kapalı).")
+                was_paused = True
+            time.sleep(5)
+            continue
+
+        if was_paused:
+            print("▶️ Veri akışı site üzerinden başlatıldı!")
+            was_paused = False
+
+        # 2. Koruma: En son satırı al, yalnızca yeni satırsa ThingsBoard'a gönder
         response = requests.get(
             f"{SUPABASE_URL}/rest/v1/sensor_data?select=*&order=created_at.desc&limit=1",
-            headers=headers
+            headers=headers,
+            timeout=10
         )
-        
+
         if response.status_code == 200:
             data = response.json()
-            
+
             if data and len(data) > 0:
                 row = data[0]
-                
-                is_gas_alarm = bool(row.get("gas_alarm"))
-                is_flame = bool(row.get("flame_detected"))
-                is_motion = bool(row.get("motion_detected"))
-                is_light = bool(row.get("light_detected"))
+                row_key = f"{row.get('id')}_{row.get('created_at')}"
 
-                telemetry_data = {
-                    "temperature": float(row.get("temperature") or 0),
-                    "humidity": float(row.get("humidity") or 0),
-                    "gas": int(row.get("gas") or 0),
-                    "current": float(row.get("current") or 0),
-                    "light_value": int(row.get("light_value") or 0),
-                    "flame_value": int(row.get("flame_value") or 0),
+                if row_key != last_sent_key:
+                    is_gas_alarm = bool(row.get("gas_alarm"))
+                    is_flame = bool(row.get("flame_detected"))
+                    is_motion = bool(row.get("motion_detected"))
+                    is_light = bool(row.get("light_detected"))
 
-                    "gas_alarm": 1 if is_gas_alarm else 0,
-                    "flame": 1 if is_flame else 0,
-                    "motion": 1 if is_motion else 0,
-                    "light": 1 if is_light else 0,
+                    telemetry_data = {
+                        "temperature": float(row.get("temperature") or 0),
+                        "humidity": float(row.get("humidity") or 0),
+                        "gas": int(row.get("gas") or 0),
+                        "current": float(row.get("current") or 0),
+                        "light_value": int(row.get("light_value") or 0),
+                        "flame_value": int(row.get("flame_value") or 0),
 
-                    # 🔑 Alev VEYA Gaz Alarmı varsa 1 gönderir
-                    "alarm": 1 if (is_gas_alarm or is_flame) else 0
-                }
+                        "gas_alarm": 1 if is_gas_alarm else 0,
+                        "flame": 1 if is_flame else 0,
+                        "motion": 1 if is_motion else 0,
+                        "light": 1 if is_light else 0,
 
-                tb_url = f"{THINGSBOARD_HOST}/api/v1/{THINGSBOARD_ACCESS_TOKEN}/telemetry"
-                tb_res = requests.post(tb_url, json=telemetry_data)
+                        "alarm": 1 if (is_gas_alarm or is_flame) else 0
+                    }
 
-                if tb_res.status_code == 200:
-                    print("✅ Telemetri Gönderildi:", telemetry_data)
-                else:
-                    print(f"❌ TB Hatası ({tb_res.status_code}):", tb_res.text)
+                    tb_url = f"{THINGSBOARD_HOST}/api/v1/{THINGSBOARD_ACCESS_TOKEN}/telemetry"
+                    tb_res = requests.post(tb_url, json=telemetry_data, timeout=10)
+
+                    if tb_res.status_code == 200:
+                        last_sent_key = row_key
+                        print("✅ Yeni Telemetri Gönderildi:", telemetry_data)
+                    else:
+                        print(f"❌ TB Hatası ({tb_res.status_code}):", tb_res.text)
+        else:
+            print(f"❌ Supabase Hatası ({response.status_code}):", response.text)
+
     except Exception as e:
         print("❌ Hata:", e)
 
