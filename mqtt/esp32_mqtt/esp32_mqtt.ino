@@ -10,7 +10,7 @@
 #define GAS_PIN 34
 #define ALARM_PIN 27
 #define CURRENT_PIN 32
-#define PIR_PIN 25
+#define PIR_PIN 18
 
 #define LED_PIN 5
 
