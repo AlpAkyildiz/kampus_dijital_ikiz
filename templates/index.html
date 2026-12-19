@@ -2,240 +2,245 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<title>Dijital İkiz Dashboard</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kampüs Enerji Dijital İkiz</title>
 <style>
-body{
-    margin:0;
-    padding:20px;
-    background:#0f172a;
-    color:white;
-    font-family:Arial;
+:root {
+    --bg-main: #0f172a;
+    --bg-card: #1e293b;
+    --bg-sidebar: #111827;
+    --accent: #3b82f6;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --success: #22c55e;
+    --danger: #ef4444;
 }
 
-h1{
-    text-align:center;
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    min-height: 100vh;
 }
 
-.cards{
-    display:grid;
-    grid-template-columns:repeat(5,1fr);
-    gap:15px;
-    margin-top:30px;
+/* Yan Menü (Sidebar) */
+.sidebar {
+    width: 240px;
+    background: var(--bg-sidebar);
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-right: 1px solid #1e293b;
 }
 
-.card{
-    background:#1e293b;
-    padding:20px;
-    border-radius:12px;
-    text-align:center;
+.sidebar h2 {
+    font-size: 1.1rem;
+    color: var(--accent);
+    margin-bottom: 24px;
+    padding-left: 12px;
 }
 
-.value{
-    font-size:28px;
-    font-weight:bold;
-    margin-top:10px;
+.nav-btn {
+    background: transparent;
+    color: var(--text-muted);
+    border: none;
+    padding: 12px 16px;
+    border-radius: 8px;
+    text-align: left;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
-.alarm-on{
-    color:#ef4444;
+.nav-btn:hover { background: #1e293b; color: var(--text-main); }
+.nav-btn.active { background: var(--accent); color: white; }
+
+/* Ana İçerik Alanı */
+.main-content {
+    flex: 1;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
 }
 
-.alarm-off{
-    color:#22c55e;
+.header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
 }
 
-.chart-box{
-    margin-top:30px;
-    background:#1e293b;
-    padding:20px;
-    border-radius:12px;
+.tab-content { display: none; flex: 1; }
+.tab-content.active { display: flex; flex-direction: column; }
+
+/* ThingsBoard Frame Kutusu */
+.tb-container {
+    width: 100%;
+    height: calc(100vh - 90px);
+    background: var(--bg-card);
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #334155;
 }
 
-.footer{
-    text-align:center;
-    margin-top:20px;
-    color:#94a3b8;
+.tb-container iframe { width: 100%; height: 100%; border: none; }
+
+/* Uzaktan Kontrol Alanı */
+.control-card {
+    background: var(--bg-card);
+    padding: 24px;
+    border-radius: 12px;
+    border: 1px solid #334155;
+    max-width: 400px;
+    text-align: center;
+}
+
+.btn-group { display: flex; gap: 12px; margin-top: 16px; }
+.action-btn {
+    flex: 1; padding: 12px; border-radius: 8px; border: none;
+    font-weight: bold; cursor: pointer; color: white;
+}
+.btn-on { background: var(--success); }
+.btn-off { background: var(--danger); }
+
+.status-badge {
+    margin-top: 16px; padding: 6px 12px; border-radius: 20px;
+    font-size: 0.85rem; background: #334155; display: inline-block;
+}
+
+/* Olaylar Kutusu */
+.events-box {
+    background: var(--bg-card); padding: 20px;
+    border-radius: 12px; border: 1px solid #334155;
+}
+
+.event-item {
+    padding: 12px; margin-bottom: 8px; background: #334155;
+    border-radius: 8px; border-left: 4px solid var(--accent);
 }
 </style>
 </head>
 
 <body>
 
-<h1>🏫 Dijital İkiz Dashboard</h1>
-
-<div class="cards">
-
-<div class="card">
-<h3>🌡️ Sıcaklık</h3>
-<div class="value" id="temp">0 °C</div>
+<!-- SOL MENÜ -->
+<div class="sidebar">
+    <h2>🏫 Dijital İkiz</h2>
+    <button class="nav-btn active" onclick="switchTab('tb-dash')">🛰️ ThingsBoard Pano</button>
+    <button class="nav-btn" onclick="switchTab('control-dash')">🕹️ Uzaktan Kontrol</button>
+    <button class="nav-btn" onclick="switchTab('events-dash')">📋 Sistem Olayları</button>
 </div>
 
-<div class="card">
-<h3>💧 Nem</h3>
-<div class="value" id="hum">0 %</div>
-</div>
+<!-- ANA İÇERİK -->
+<div class="main-content">
+    
+    <div class="header-bar">
+        <h1 id="page-title">ThingsBoard Canlı Panosu</h1>
+        <div style="color: var(--text-muted); font-size: 0.85rem;">Son Güncelleme: <span id="time">-</span></div>
+    </div>
 
-<div class="card">
-<h3>🔥 Gaz</h3>
-<div class="value" id="gas">0</div>
-</div>
+    <!-- TAB 1: THINGSBOARD IFRAME (ANA EKRAN) -->
+    <div id="tb-dash" class="tab-content active">
+        <div class="tb-container">
+            <iframe src="http://localhost:8080/dashboard/2b0bc110-ccba-11f1-888f-37c6fd0d5e85?publicId=2b969910-d2a6-11f1-b2ea-37c6fd0d5e85"></iframe>
+        </div>
+    </div>
 
-<div class="card">
-<h3>⚡ Akım</h3>
-<div class="value" id="current">0 A</div>
-</div>
+    <!-- TAB 2: UZAKTAN KONTROL -->
+    <div id="control-dash" class="tab-content">
+        <div class="control-card">
+            <h3>💡 Aydınlatma Kontrolü</h3>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 8px;">MQTT Üzerinden Işığa Komut Gönderin</p>
+            <div class="btn-group">
+                <button class="action-btn btn-on" onclick="sendControl('on')">Işığı Aç</button>
+                <button class="action-btn btn-off" onclick="sendControl('off')">Işığı Kapat</button>
+            </div>
+            <div id="light-status" class="status-badge">Durum: Hazır</div>
+        </div>
+    </div>
 
-<div class="card">
-<h3>🚨 Alarm</h3>
-<div class="value" id="alarm">Normal</div>
+    <!-- TAB 3: SİSTEM OLAYLARI -->
+    <div id="events-dash" class="tab-content">
+        <div class="events-box">
+            <h3 style="margin-bottom: 16px;">📋 Son Olay Kayıtları</h3>
+            <div id="events"></div>
+        </div>
+    </div>
 
-<div class="card">
-<h3>🚶 Hareket</h3>
-<div class="value" id="motion">YOK</div>
-</div>
-
-<div class="card">
-<h3>💡 Işık</h3>
-<div class="value" id="light">Kapalı</div>
-</div>
-
-<div class="card">
-<h3>🔥 Alev</h3>
-<div class="value" id="flame">Yok</div>
-</div>
-
-</div>
-
-</div>
-
-<div class="chart-box">
-<h3>Canlı Grafik</h3>
-<canvas id="chart"></canvas>
-</div>
-
-<div class="chart-box">
-    <h3>📋 Sistem Olayları</h3>
-    <div id="events"></div>
-</div>
-
-<div class="footer">
-Son Güncelleme: <span id="time">-</span>
 </div>
 
 <script>
-let chart;
+function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
 
-function initChart(){
-  chart = new Chart(document.getElementById("chart"),{
-    type:'line',
-    data:{
-      labels:[],
-      datasets:[
-        { label:'Sıcaklık', data:[], borderColor:'#ef4444', tension:0.3 },
-        { label:'Nem', data:[], borderColor:'#3b82f6', tension:0.3 },
-        { label:'Akım', data:[], borderColor:'#22c55e', tension:0.3 },
-        {label:'Gaz', data:[], borderColor:'#f97316', tension:0.3 }
-      ]
-    },
-    options:{
-      responsive:true,
-      plugins:{ legend:{ labels:{ color:'white' } } },
-      scales:{
-        x:{ ticks:{ color:'white' } },
-        y:{ ticks:{ color:'white' } }
-      }
+    document.getElementById(tabId).classList.add('active');
+    event.currentTarget.classList.add('active');
+
+    const titles = {
+        'tb-dash': 'ThingsBoard Canlı Panosu',
+        'control-dash': 'Uzaktan Cihaz Kontrolü',
+        'events-dash': 'Sistem Olay Günlüğü'
+    };
+    document.getElementById('page-title').innerText = titles[tabId];
+}
+
+// UZAKTAN IŞIK KONTROLÜ (app.py /api/light/on - off)
+async function sendControl(action) {
+    const statusElem = document.getElementById('light-status');
+    statusElem.innerText = "Gönderiliyor...";
+    statusElem.style.color = "#f59e0b";
+
+    try {
+        let res = await fetch(`/api/light/${action}`, { method: 'POST' });
+        let result = await res.json();
+        
+        if (res.ok && result.status === "ok") {
+            let isOn = action === 'on';
+            statusElem.innerText = `Komut Gönderildi: ${isOn ? 'AÇIK' : 'KAPALI'}`;
+            statusElem.style.color = isOn ? "#22c55e" : "#ef4444";
+        } else {
+            statusElem.innerText = "Hata oluştu!";
+            statusElem.style.color = "#ef4444";
+        }
+    } catch (e) {
+        console.error("Kontrol hatası:", e);
+        statusElem.innerText = "Sunucuya ulaşılamadı!";
+        statusElem.style.color = "#ef4444";
     }
-  });
 }
 
-async function loadLive(){
-  let res = await fetch('/api/live?t=' + Date.now());
-  let data = await res.json();
-
-  if(!data || !data.id) return;
-
-  document.getElementById("temp").innerText = data.temperature + " °C";
-  document.getElementById("hum").innerText = data.humidity + " %";
-  document.getElementById("gas").innerText = data.gas;
-  document.getElementById("current").innerText = Number(data.current || 0).toFixed(2) + " A";
-  document.getElementById("motion").innerText =
-    data.motion_detected ? "VAR" : "YOK";
-
-  document.getElementById("light").innerText =
-    data.light_detected ? "AÇIK" : "KAPALI";
-
-  document.getElementById("flame").innerText =
-    data.flame_detected ? "VAR" : "YOK";
-
-  let alarm = document.getElementById("alarm");
-
-  if(data.gas_alarm == true){
-    alarm.innerText = "TEHLİKE";
-    alarm.className = "value alarm-on";
-  }else{
-    alarm.innerText = "Normal";
-    alarm.className = "value alarm-off";
-  }
-
-  document.getElementById("time").innerText =
-    new Date(data.created_at).toLocaleString("tr-TR");
-}
-
+// SİSTEM OLAYLARI
 async function loadEvents(){
-    let res = await fetch('/api/events?t=' + Date.now());
-    let rows = await res.json();
+    try {
+        let res = await fetch('/api/events?t=' + Date.now());
+        let rows = await res.json();
 
-    let html = "";
-
-    rows.slice(0,10).forEach(event => {
-        html += `
-        <div style="
-            padding:10px;
-            margin-bottom:8px;
-            background:#334155;
-            border-radius:8px;
-        ">
-            <b>${event.message}</b><br>
-            <small>${event.created_at}</small>
-        </div>`;
-    });
-
-    document.getElementById("events").innerHTML = html;
+        let html = "";
+        rows.slice(0, 10).forEach(event => {
+            html += `
+            <div class="event-item">
+                <b>${event.message}</b><br>
+                <small style="color:#94a3b8">${event.created_at}</small>
+            </div>`;
+        });
+        document.getElementById("events").innerHTML = html;
+        document.getElementById("time").innerText = new Date().toLocaleString("tr-TR");
+    } catch (e) {
+        console.error("Events fetch hatası:", e);
+    }
 }
 
-
-async function loadChart(){
-  let res = await fetch('/api/history?t=' + Date.now());
-  let rows = await res.json();
-
-  if(!rows || rows.length === 0) return;
-
-  chart.data.labels = rows.map(x =>
-    new Date(x.created_at).toLocaleTimeString("tr-TR")
-  );
-
-  chart.data.datasets[0].data = rows.map(x => Number(x.temperature || 0));
-  chart.data.datasets[1].data = rows.map(x => Number(x.humidity || 0));
-  chart.data.datasets[2].data = rows.map(x => Number(x.current || 0));
-  chart.data.datasets[3].data =
-    rows.map(x => Number(x.gas || 0));
-
-  chart.update();
-}
-
-async function refresh(){
-  await loadLive();
-  await loadChart();
-  await loadEvents();
-
-}
-
-initChart();
-refresh();
-setInterval(refresh,3000);
+loadEvents();
+setInterval(loadEvents, 5000);
 </script>
 
 </body>

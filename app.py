@@ -59,6 +59,10 @@ def send_push(title, body):
 
     FIREBASE_PUSH_ENABLED = False  # Geçici olarak kapalı
 
+    # 🔥 Firebase kapalıysa fonksiyonu burada durdurur:
+    if not FIREBASE_PUSH_ENABLED:
+        return
+    
     try:
         r = requests.get(
             f"{SUPABASE_URL}/rest/v1/fcm_tokens?select=token",
