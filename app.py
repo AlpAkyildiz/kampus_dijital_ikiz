@@ -1,8 +1,11 @@
 import requests
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, url_for
 from flask_cors import CORS
 import os
+import mimetypes
 from dotenv import load_dotenv
+
+mimetypes.add_type("model/gltf-binary", ".glb")
 import json
 import paho.mqtt.publish as publish
 from datetime import datetime, timedelta
@@ -212,6 +215,21 @@ def home():
 @app.route("/dashboard")
 def dashboard():
     return render_template("index.html")
+
+@app.route("/3d")
+def model_3d():
+    model_url = (os.getenv("MODEL_3D_URL") or "").strip() or url_for(
+        "static", filename="models/kampus_dijital_ikiz_web.glb"
+    )
+    embed = request.args.get("embed") == "1"
+    return render_template("model3d.html", model_url=model_url, embed=embed)
+
+@app.after_request
+def add_glb_cache_headers(response):
+    if request.path.endswith(".glb"):
+        response.headers["Content-Type"] = "model/gltf-binary"
+        response.headers["Cache-Control"] = "public, max-age=86400"
+    return response
 
 # 📡 CANLI DATA
 @app.route("/api/live")

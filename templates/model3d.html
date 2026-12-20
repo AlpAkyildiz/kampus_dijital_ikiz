@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Kampüs Dijital İkizi</title>
+<style>
+:root {
+    --bg-main: #0b1120;
+    --bg-card: #1e293b;
+    --bg-sidebar: #111827;
+    --accent: #3b82f6;
+    --cyan: #38bdf8;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --success: #22c55e;
+    --danger: #ef4444;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+
+body {
+    background: var(--bg-main);
+    color: var(--text-main);
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* Standalone modda sol menü */
+.sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    background: var(--bg-sidebar);
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-right: 1px solid #1e293b;
+}
+.sidebar h2 { font-size: 1.1rem; color: var(--accent); margin-bottom: 24px; padding-left: 12px; }
+.nav-btn {
+    background: transparent; color: var(--text-muted); border: none;
+    padding: 12px 16px; border-radius: 8px; text-align: left;
+    font-size: 0.95rem; font-weight: 600; cursor: pointer;
+    transition: all 0.2s ease; display: flex; align-items: center; gap: 12px;
+    text-decoration: none;
+}
+.nav-btn:hover { background: #1e293b; color: var(--text-main); }
+.nav-btn.active { background: var(--accent); color: white; }
+
+body.embedded .sidebar { display: none; }
+
+/* Ana 3D Alan */
+.viewer-stage {
+    flex: 1;
+    position: relative;
+    height: 100vh;
+    min-width: 0;
+    overflow: hidden;
+    background: #0b1120;
+}
+
+#canvas-container { width: 100%; height: 100%; display: block; }
+
+/* Üst Alarm Bandı */
+#alarm-banner {
+    display: none;
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(220, 38, 38, 0.95); border: 1px solid #fca5a5;
+    color: #fff; padding: 8px 18px; border-radius: 999px;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.3px;
+    box-shadow: 0 0 28px rgba(239, 68, 68, 0.8); z-index: 25;
+    animation: pulse 0.85s infinite;
+    white-space: nowrap;
+}
+
+/* Sol Kontrol & Simülasyon Paneli */
+#hud {
+    position: absolute; top: 12px; left: 12px; width: 300px;
+    max-height: calc(100% - 24px); overflow-y: auto;
+    background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(10px);
+    border: 1px solid #1e293b; border-radius: 12px; padding: 13px 14px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55); z-index: 15;
+    transition: transform 0.22s ease;
+}
+#hud.collapsed { transform: translateX(-320px); }
+
+#hud-toggle {
+    position: absolute; top: 12px; left: 12px; z-index: 14;
+    background: rgba(15, 23, 42, 0.92); color: #38bdf8;
+    border: 1px solid #334155; border-radius: 8px; padding: 7px 11px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.hud-top-row {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px;
+}
+.hud-top-row h2 { font-size: 14.5px; color: var(--cyan); }
+.mini-close {
+    background: #1e293b; border: 1px solid #334155; color: #94a3b8;
+    border-radius: 6px; padding: 2px 7px; font-size: 11px; cursor: pointer;
+}
+.mini-close:hover { color: #fff; background: #334155; }
+p.sub { font-size: 11px; color: #94a3b8; margin-bottom: 8px; }
+
+.section-title {
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+    color: #64748b; margin: 9px 0 5px; padding-top: 7px; border-top: 1px solid #1e293b;
+}
+
+select {
+    width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid var(--cyan);
+    border-radius: 8px; padding: 7px 9px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; outline: none; margin-bottom: 6px;
+}
+select option { background: #0f172a; color: #f8fafc; }
+
+.btn-group { display: flex; flex-direction: column; gap: 5px; }
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+
+button {
+    background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+    padding: 7px 8px; border-radius: 7px; font-size: 11.5px; cursor: pointer;
+    text-align: center; transition: 0.16s; font-weight: 600;
+}
+button:hover { background: #334155; }
+button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+button.light-active { background: #ca8a04; border-color: #fde047; color: #fff; box-shadow: 0 0 10px rgba(250, 204, 21, 0.35); }
+button.motion-active { background: #059669; border-color: #34d399; color: #fff; box-shadow: 0 0 10px rgba(16, 185, 129, 0.35); }
+button.gas-active { background: #d97706; border-color: #fbbf24; color: #fff; animation: pulse 1s infinite; }
+button.alarm-active { background: #dc2626; border-color: #f87171; color: #fff; animation: pulse 0.85s infinite; }
+button.demo-btn { background: #4338ca; border-color: #818cf8; color: #fff; }
+button.demo-btn:hover { background: #4f46e5; }
+
+.slider-box {
+    background: #0f172a; border: 1px solid #1e293b; border-radius: 7px;
+    padding: 5px 8px; margin-top: 5px;
+}
+.slider-head {
+    display: flex; justify-content: space-between; font-size: 11px; color: #cbd5e1; margin-bottom: 2px;
+}
+.slider-head strong { color: var(--cyan); }
+input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+
+#status { margin-top: 7px; font-size: 11px; color: #fbbf24; line-height: 1.35; }
+.badge {
+    display: inline-block; padding: 2px 7px; border-radius: 999px;
+    font-size: 10px; font-weight: 700;
+}
+.badge-ok { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.35); }
+.badge-warn { background: rgba(251, 191, 36, 0.18); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.35); }
+.badge-err { background: rgba(239, 68, 68, 0.22); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.45); }
+
+/* Sağ Canlı Telemetri Paneli */
+#telemetry {
+    position: absolute; top: 12px; right: 12px; width: 255px;
+    background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(10px);
+    border: 1px solid #1e293b; border-radius: 12px; padding: 12px 13px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55); z-index: 15;
+}
+#telemetry.alarm-border { border-color: #ef4444; box-shadow: 0 0 26px rgba(239, 68, 68, 0.5); }
+.tele-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.tele-header h3 { font-size: 13.5px; color: var(--cyan); }
+.sensor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.sensor-card {
+    background: #0f172a; border: 1px solid #1e293b; border-radius: 7px; padding: 6px 8px;
+    transition: 0.2s;
+}
+.sensor-card.ok-glow { background: rgba(6, 78, 59, 0.35); border-color: #10b981; }
+.sensor-card.warm-glow { background: rgba(113, 63, 18, 0.38); border-color: #facc15; }
+.sensor-card.danger { background: rgba(127, 29, 29, 0.52); border-color: #ef4444; }
+.sensor-label { font-size: 10px; color: #94a3b8; }
+.sensor-val { font-size: 13.5px; font-weight: 700; color: #f8fafc; margin-top: 2px; }
+
+#active-alarms-list {
+    margin-top: 7px; padding-top: 7px; border-top: 1px solid #1e293b;
+    font-size: 10.5px; color: #94a3b8; max-height: 85px; overflow-y: auto;
+}
+.alarm-chip {
+    display: inline-block; margin: 2px 3px 2px 0; padding: 2px 6px; border-radius: 6px;
+    background: rgba(220, 38, 38, 0.35); border: 1px solid #ef4444; color: #fecaca;
+    cursor: pointer; font-weight: 600;
+}
+.alarm-chip:hover { background: rgba(220, 38, 38, 0.65); }
+#last-msg { font-size: 10px; color: #64748b; text-align: center; margin-top: 5px; }
+
+/* Yükleme Ekranı */
+#loader-overlay {
+    position: absolute; inset: 0; background: rgba(11, 17, 32, 0.92); backdrop-filter: blur(8px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 40; transition: opacity 0.35s ease;
+}
+#loader-overlay.hidden { opacity: 0; pointer-events: none; }
+.loader-box {
+    width: min(340px, 88%); background: #0f172a; border: 1px solid #1e293b;
+    border-radius: 14px; padding: 20px 22px; text-align: center;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+.loader-title { font-size: 15px; font-weight: 700; color: var(--cyan); margin-bottom: 10px; }
+.loader-bar-bg { width: 100%; height: 9px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+.loader-bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.15s; }
+.loader-pct { font-size: 12px; color: #94a3b8; margin-top: 8px; }
+.retry-btn {
+    display: none; margin-top: 10px; background: var(--accent); border: none;
+    color: #fff; padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer;
+}
+
+/* Keskin Vektör 3D Oda Etiketi (CSS2D) */
+.holo-card {
+    background: rgba(15, 23, 42, 0.93);
+    border: 1.5px solid #38bdf8;
+    border-radius: 10px;
+    padding: 6px 9px;
+    min-width: 190px;
+    color: #f8fafc;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+}
+.holo-card.alarm {
+    background: rgba(69, 10, 10, 0.94);
+    border-color: #ef4444;
+    box-shadow: 0 0 22px rgba(239, 68, 68, 0.65);
+}
+.holo-title {
+    font-size: 11.5px; font-weight: 700; color: #38bdf8;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    margin-bottom: 3px;
+}
+.holo-card.alarm .holo-title { color: #fca5a5; }
+.holo-metrics {
+    font-size: 11px; font-weight: 600; color: #f1f5f9;
+    display: flex; gap: 7px; margin-bottom: 4px;
+}
+.holo-pills { display: flex; gap: 4px; }
+.holo-pill {
+    font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 5px;
+    background: rgba(30, 41, 59, 0.9); color: #64748b;
+}
+.holo-pill.on-light { background: #ca8a04; color: #fef9c3; }
+.holo-pill.on-motion { background: #059669; color: #d1fae5; }
+.holo-pill.on-alarm { background: #dc2626; color: #ffffff; }
+.holo-pill.on-ok { background: #1e3a5f; color: #bae6fd; }
+
+.controls-hint {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(6px);
+    border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px;
+    padding: 6px 12px; font-size: 11px; color: #94a3b8;
+    pointer-events: none; z-index: 8; white-space: nowrap;
+}
+.controls-hint b { color: #f8fafc; }
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.58; } }
+</style>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+</head>
+
+<body class="{{ 'embedded' if embed else '' }}">
+
+<!-- SOL MENÜ (Sadece /3d doğrudan açıldığında görünür) -->
+<div class="sidebar">
+    <h2>🏫 Dijital İkiz</h2>
+    <a class="nav-btn" href="/">🛰️ ThingsBoard Pano</a>
+    <a class="nav-btn" href="/#control-dash">🕹️ Uzaktan Kontrol</a>
+    <a class="nav-btn" href="/#events-dash">📋 Sistem Olayları</a>
+    <a class="nav-btn active" href="/3d">🧊 3D Dijital İkiz</a>
+</div>
+
+<div class="viewer-stage" id="viewerStage">
+
+    <div id="loader-overlay">
+        <div class="loader-box">
+            <div class="loader-title" id="loader-title">🏢 3D Kampüs Dijital İkizi Yükleniyor</div>
+            <div class="loader-bar-bg"><div class="loader-bar-fill" id="loader-fill"></div></div>
+            <div class="loader-pct" id="loader-pct">Bağlanıyor...</div>
+            <button class="retry-btn" id="retryBtn" onclick="window.location.reload()">Tekrar Dene</button>
+        </div>
+    </div>
+
+    <div id="alarm-banner">🚨 ALARM AKTİF!</div>
+
+    <button id="hud-toggle" title="Kontrol panelini aç">⚙️ Kontroller</button>
+
+    <!-- Sol Kontrol Paneli -->
+    <div id="hud">
+        <div class="hud-top-row">
+            <h2>🏢 4. Kat 3D Kontrol (33 Oda)</h2>
+            <button class="mini-close" id="btn-hide-hud" title="Paneli gizle">✕</button>
+        </div>
+        <p class="sub">Odaya tıklayın veya listeden seçip canlı/manuel test edin</p>
+
+        <select id="room-select"><option value="">Model yükleniyor...</option></select>
+
+        <div class="btn-group">
+            <div class="btn-row">
+                <button id="btn-focus-room">🎯 Odaya Odak</button>
+                <button id="btn-reset">🔄 Tüm Bina</button>
+            </div>
+            <div class="btn-row-3">
+                <button id="btn-top">⬇️ Üst</button>
+                <button id="btn-front">👁️ Ön</button>
+                <button id="btn-side">↔️ Yan</button>
+            </div>
+            <button id="btn-cutaway">✂️ Çatıyı Gizle (4. Kat İç Görünüm)</button>
+            <div class="btn-row-3">
+                <button id="btn-labels" class="active">🏷️ Etiket</button>
+                <button id="btn-wireframe">🕸️ Kafes</button>
+                <button id="btn-fullscreen">⛶ Tam</button>
+            </div>
+        </div>
+
+        <div class="section-title">Seçili Oda Sensör Testi</div>
+        <div class="btn-group">
+            <div class="btn-row">
+                <button id="btn-light">💡 Işık (L)</button>
+                <button id="btn-motion">🏃 Hareket (M)</button>
+            </div>
+            <div class="btn-row">
+                <button id="btn-gas">☁️ Gaz (G)</button>
+                <button id="btn-flame">🔥 Alev (F)</button>
+            </div>
+            <button id="btn-alarm">🚨 Oda Alarmı Aç/Kapat (A)</button>
+        </div>
+
+        <div class="slider-box">
+            <div class="slider-head"><span>🌡️ Sıcaklık (DHT11)</span><strong id="lbl-temp">24.0 °C</strong></div>
+            <input type="range" id="sl-temp" min="15" max="60" step="0.5" value="24" />
+        </div>
+        <div class="slider-box">
+            <div class="slider-head"><span>💧 Nem (DHT11)</span><strong id="lbl-hum">48 %</strong></div>
+            <input type="range" id="sl-hum" min="15" max="95" step="1" value="48" />
+        </div>
+        <div class="slider-box">
+            <div class="slider-head"><span>⚡ Akım Yükü (ACS712)</span><strong id="lbl-current">0.50 A</strong></div>
+            <input type="range" id="sl-current" min="0" max="5" step="0.05" value="0.50" />
+        </div>
+
+        <div class="section-title">Kat Geneli Hızlı Testler</div>
+        <div class="btn-group">
+            <button id="btn-demo" class="demo-btn">✨ Çoklu Oda Canlı Demo</button>
+            <div class="btn-row">
+                <button id="btn-all-alarm">🚨 Tüm Kat Alarm</button>
+                <button id="btn-clear-all">🧹 Sıfırla</button>
+            </div>
+            <button id="btn-live-sync" class="active">📡 Canlı Veri Senkronu: AÇIK</button>
+        </div>
+
+        <div id="status">Model indiriliyor...</div>
+    </div>
+
+    <!-- Sağ Canlı Oda Telemetri Paneli -->
+    <div id="telemetry">
+        <div class="tele-header">
+            <h3 id="tele-room-title">📡 Oda Seçilmedi</h3>
+            <span id="mqtt-status" class="badge badge-warn">Bağlanıyor...</span>
+        </div>
+
+        <div class="sensor-grid">
+            <div class="sensor-card" id="card-temp">
+                <div class="sensor-label">🌡️ Sıcaklık</div>
+                <div class="sensor-val" id="val-temp">24.0 °C</div>
+            </div>
+            <div class="sensor-card" id="card-hum">
+                <div class="sensor-label">💧 Nem</div>
+                <div class="sensor-val" id="val-hum">48 %</div>
+            </div>
+            <div class="sensor-card" id="card-light">
+                <div class="sensor-label">💡 Işık / LED</div>
+                <div class="sensor-val" id="val-light">Kapalı</div>
+            </div>
+            <div class="sensor-card" id="card-motion">
+                <div class="sensor-label">🏃 Hareket (PIR)</div>
+                <div class="sensor-val" id="val-motion">Yok</div>
+            </div>
+            <div class="sensor-card" id="card-gas">
+                <div class="sensor-label">☁️ Gaz</div>
+                <div class="sensor-val" id="val-gas">Normal</div>
+            </div>
+            <div class="sensor-card" id="card-flame">
+                <div class="sensor-label">🔥 Alev</div>
+                <div class="sensor-val" id="val-flame">Yok</div>
+            </div>
+            <div class="sensor-card" id="card-current" style="grid-column: span 2;">
+                <div class="sensor-label">⚡ Akım (ACS712)</div>
+                <div class="sensor-val" id="val-current">0.50 A</div>
+            </div>
+        </div>
+
+        <div class="btn-group">
+            <button id="btn-real-led">📤 Gerçek ESP32 LED: KAPALI</button>
+        </div>
+        <div id="last-msg">MQTT: dijitalikiz/+ &amp; /api/live (lab1 → oda_06)</div>
+        <div id="active-alarms-list">Aktif alarm yok.</div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <div class="controls-hint">
+        <b>Sol Tık:</b> Döndür &nbsp;•&nbsp; <b>Sağ Tık:</b> Kaydır &nbsp;•&nbsp;
+        <b>Tekerlek:</b> Yaklaş &nbsp;•&nbsp; <b>Odaya Tıkla:</b> Seç &nbsp;•&nbsp;
+        <b>C:</b> Çatı Kesit &nbsp;•&nbsp; <b>A/L/M/G/F:</b> Test
+    </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+const MODEL_URL = {{ model_url | tojson }};
+const MQTT_ALIASES = { lab1: 'oda_06' };
+
+const stage = document.getElementById('viewerStage');
+const container = document.getElementById('canvas-container');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1120);
+
+const camera = new THREE.PerspectiveCamera(45, stage.clientWidth / Math.max(stage.clientHeight, 1), 0.1, 1000);
+camera.position.set(45, 34, 45);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(stage.clientWidth, stage.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.localClippingEnabled = true;
+container.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(stage.clientWidth, stage.clientHeight);
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0px';
+labelRenderer.domElement.style.left = '0px';
+labelRenderer.domElement.style.pointerEvents = 'none';
+labelRenderer.domElement.style.zIndex = '6';
+container.appendChild(labelRenderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+
+scene.add(new THREE.GridHelper(80, 80, 0x38bdf8, 0x1e293b));
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.1));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.75);
+dirLight.position.set(35, 55, 35);
+scene.add(dirLight);
+const fillLight = new THREE.DirectionalLight(0xbfdbfe, 0.6);
+fillLight.position.set(-40, 25, -35);
+scene.add(fillLight);
+
+const roofCutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 16.25);
+
+// 8'li dinamik PointLight havuzu (WebGL 60 FPS koruması)
+const MAX_LIGHTS = 8;
+const lightPool = [];
+for (let i = 0; i < MAX_LIGHTS; i++) {
+    const pl = new THREE.PointLight(0xffffff, 0, 16, 1.35);
+    pl.visible = false;
+    scene.add(pl);
+    lightPool.push(pl);
+}
+
+const sharedGasGeo = new THREE.SphereGeometry(0.36, 10, 10);
+const sharedFlameGeo = new THREE.ConeGeometry(0.26, 0.9, 8);
+const sharedRingGeo = new THREE.RingGeometry(0.35, 0.46, 28);
+sharedRingGeo.rotateX(-Math.PI / 2);
+
+let currentModel = null;
+let modelSize = new THREE.Vector3(50, 19, 55);
+let buildingMaterials = new Set();
+let specialNodes = new Set();
+const rooms = new Map();
+let roomOrder = [];
+let selectedRoomId = null;
+let showLabels = true;
+let isCutaway = false;
+let isWireframe = false;
+let liveSyncEnabled = true;
+
+function isRoomAlarm(st) {
+    return st.manualAlarm || st.gasAlarm || st.flameDetected || st.temperature > 45;
+}
+
+function createHoloLabel() {
+    const el = document.createElement('div');
+    el.className = 'holo-card';
+    const obj = new CSS2DObject(el);
+    obj.visible = false;
+    return { sprite: obj, el };
+}
+
+function redrawRoomHolo(room) {
+    const { el } = room.holo;
+    const st = room.state;
+    const alarm = isRoomAlarm(st);
+    const statusTxt = st.flameDetected ? '🔥 ALEV' : st.gasAlarm ? '☁️ GAZ' : alarm ? '🚨 ALARM' : '✅ NORMAL';
+
+    el.className = 'holo-card' + (alarm ? ' alarm' : '');
+    el.innerHTML = `
+        <div class="holo-title">
+            <span>${room.id.toUpperCase()}${room.id === 'oda_06' ? ' (LAB 1)' : ''}</span>
+            <span>${statusTxt}</span>
+        </div>
+        <div class="holo-metrics">
+            <span>🌡️ ${st.temperature.toFixed(1)}°C</span>
+            <span>💧 ${Math.round(st.humidity)}%</span>
+            <span>⚡ ${st.current.toFixed(2)}A</span>
+        </div>
+        <div class="holo-pills">
+            <span class="holo-pill ${st.lightOn ? 'on-light' : ''}">💡 ${st.lightOn ? 'AÇIK' : 'KAPALI'}</span>
+            <span class="holo-pill ${st.motionDetected ? 'on-motion' : ''}">🏃 ${st.motionDetected ? 'HAREKET' : 'YOK'}</span>
+            <span class="holo-pill ${alarm ? 'on-alarm' : 'on-ok'}">${alarm ? '🚨 ALARM' : 'OK'}</span>
+        </div>
+    `;
+}
+
+function updateRoomVisual(room) {
+    const st = room.state;
+    const alarm = isRoomAlarm(st);
+    const isSel = room.id === selectedRoomId;
+
+    room.alarmZone.visible = alarm;
+    room.selectionOutline.visible = isSel || alarm;
+    room.selectionOutline.material.color.setHex(alarm ? 0xff3333 : 0x38bdf8);
+
+    if (room.lightMesh) {
+        room.lightMesh.material.emissive.setHex(st.lightOn ? 0xfff3b0 : 0x1e293b);
+        room.lightMesh.material.emissiveIntensity = st.lightOn ? 2.4 : 0.1;
+    }
+    if (room.lightCone) room.lightCone.visible = st.lightOn;
+
+    if (room.pirMesh) {
+        room.pirMesh.material.emissive.setHex(st.motionDetected ? 0x10b981 : 0x064e3b);
+        room.pirMesh.material.emissiveIntensity = st.motionDetected ? 2.2 : 0.2;
+    }
+    for (const r of room.radarRings) r.visible = st.motionDetected;
+
+    room.gasGroup.visible = st.gasAlarm;
+    room.fireGroup.visible = st.flameDetected;
+
+    if (room.powerBar) {
+        const ratio = Math.max(0.06, Math.min(1.0, st.current / 5.0));
+        room.powerBar.scale.y = ratio;
+        room.powerBar.position.y = -0.30 + (ratio * 0.60) * 0.5;
+        const barCol = st.current > 3.2 ? 0xef4444 : st.current > 1.5 ? 0xf59e0b : 0x10b981;
+        room.powerBar.material.color.setHex(barCol);
+        room.powerBar.material.emissive.setHex(barCol);
+    }
+
+    if (room.envMesh) {
+        const envCol = st.temperature > 42 ? 0xef4444 : st.temperature > 30 ? 0xf59e0b : st.temperature < 20 ? 0x38bdf8 : 0x22c55e;
+        room.envMesh.material.emissive.setHex(envCol);
+    }
+
+    const showThisHolo = showLabels && (isSel || alarm);
+    room.holo.sprite.visible = showThisHolo;
+    if (showThisHolo) redrawRoomHolo(room);
+}
+
+function refreshDropdownBadges() {
+    const sel = document.getElementById('room-select');
+    for (const opt of sel.options) {
+        const room = rooms.get(opt.value);
+        if (!room) continue;
+        const st = room.state;
+        let tags = '';
+        if (isRoomAlarm(st)) tags += ' 🚨';
+        if (st.lightOn) tags += ' 💡';
+        if (st.motionDetected) tags += ' 🏃';
+        if (st.gasAlarm) tags += ' ☁️';
+        if (st.flameDetected) tags += ' 🔥';
+        const suffix = room.id === 'oda_06' ? ' (Lab 1)' : '';
+        opt.textContent = `${room.id}${suffix}${tags}`;
+    }
+}
+
+function syncUIForSelectedRoom() {
+    const room = rooms.get(selectedRoomId);
+    const banner = document.getElementById('alarm-banner');
+    const alarmRooms = roomOrder.filter((id) => isRoomAlarm(rooms.get(id).state));
+
+    if (alarmRooms.length > 0) {
+        banner.style.display = 'block';
+        banner.textContent = alarmRooms.length === 1
+            ? `🚨 ${alarmRooms[0].toUpperCase()} ALARM DURUMUNDA!`
+            : `🚨 ${alarmRooms.length} ODA ALARM DURUMUNDA!`;
+    } else {
+        banner.style.display = 'none';
+    }
+
+    const listEl = document.getElementById('active-alarms-list');
+    if (alarmRooms.length === 0) {
+        listEl.innerHTML = 'Aktif alarm yok.';
+    } else {
+        listEl.innerHTML = '<strong>Alarmlı Odalar:</strong><br>' +
+            alarmRooms.map((id) => `<span class="alarm-chip" data-room="${id}">🚨 ${id}</span>`).join('');
+        listEl.querySelectorAll('.alarm-chip').forEach((chip) => {
+            chip.addEventListener('click', () => selectRoom(chip.dataset.room, true));
+        });
+    }
+
+    refreshDropdownBadges();
+    if (!room) return;
+
+    const st = room.state;
+    const alarm = isRoomAlarm(st);
+    const highTemp = st.temperature > 45;
+
+    document.getElementById('room-select').value = room.id;
+    document.getElementById('tele-room-title').textContent =
+        `📡 ${room.id.toUpperCase()}${room.id === 'oda_06' ? ' (LAB 1)' : ''}`;
+    document.getElementById('telemetry').classList.toggle('alarm-border', alarm);
+
+    document.getElementById('btn-light').classList.toggle('light-active', st.lightOn);
+    document.getElementById('btn-light').textContent = st.lightOn ? '💡 Işık: AÇIK (L)' : '💡 Işık (L)';
+
+    document.getElementById('btn-motion').classList.toggle('motion-active', st.motionDetected);
+    document.getElementById('btn-motion').textContent = st.motionDetected ? '🏃 Hareket: VAR (M)' : '🏃 Hareket (M)';
+
+    document.getElementById('btn-gas').classList.toggle('gas-active', st.gasAlarm);
+    document.getElementById('btn-gas').textContent = st.gasAlarm ? '☁️ Gaz: ALARM (G)' : '☁️ Gaz (G)';
+
+    document.getElementById('btn-flame').classList.toggle('alarm-active', st.flameDetected);
+    document.getElementById('btn-flame').textContent = st.flameDetected ? '🔥 Alev: VAR! (F)' : '🔥 Alev (F)';
+
+    document.getElementById('btn-alarm').classList.toggle('alarm-active', alarm);
+    document.getElementById('btn-alarm').textContent = st.manualAlarm
+        ? '🛑 Oda Alarmını Durdur (A)'
+        : (alarm ? '🚨 Oda Alarmda (Sensör)' : '🚨 Oda Alarmı Aç/Kapat (A)');
+
+    document.getElementById('sl-temp').value = Math.min(60, Math.max(15, st.temperature));
+    document.getElementById('sl-hum').value = Math.min(95, Math.max(15, st.humidity));
+    document.getElementById('sl-current').value = Math.min(5, Math.max(0, st.current));
+
+    document.getElementById('lbl-temp').textContent = `${st.temperature.toFixed(1)} °C`;
+    document.getElementById('lbl-hum').textContent = `${Math.round(st.humidity)} %`;
+    document.getElementById('lbl-current').textContent = `${st.current.toFixed(2)} A`;
+
+    document.getElementById('val-temp').textContent = `${st.temperature.toFixed(1)} °C`;
+    document.getElementById('val-hum').textContent = `${Math.round(st.humidity)} %`;
+    document.getElementById('val-light').textContent = st.lightOn ? 'Aydınlık / Açık' : 'Kapalı';
+    document.getElementById('val-motion').textContent = st.motionDetected ? 'HAREKET VAR' : 'Yok';
+    document.getElementById('val-gas').textContent = st.gasAlarm ? `ALARM (${st.gasValue})` : 'Normal';
+    document.getElementById('val-flame').textContent = st.flameDetected ? 'ALEV VAR!' : 'Yok';
+    document.getElementById('val-current').textContent = `${st.current.toFixed(2)} A`;
+
+    document.getElementById('card-temp').className = 'sensor-card' + (highTemp ? ' danger' : st.temperature > 32 ? ' warm-glow' : '');
+    document.getElementById('card-light').className = 'sensor-card' + (st.lightOn ? ' warm-glow' : '');
+    document.getElementById('card-motion').className = 'sensor-card' + (st.motionDetected ? ' ok-glow' : '');
+    document.getElementById('card-gas').className = 'sensor-card' + (st.gasAlarm ? ' danger' : '');
+    document.getElementById('card-flame').className = 'sensor-card' + (st.flameDetected ? ' danger' : '');
+    document.getElementById('card-current').className = 'sensor-card' + (st.current > 3.2 ? ' danger' : st.current > 1.5 ? ' warm-glow' : st.current > 0.2 ? ' ok-glow' : '');
+
+    const ledBtn = document.getElementById('btn-real-led');
+    ledBtn.classList.toggle('light-active', st.lightOn);
+    ledBtn.textContent = st.lightOn ? `📤 ${room.id} LED: AÇIK` : `📤 ${room.id} LED: KAPALI`;
+}
+
+function selectRoom(roomId, shouldFocus = false) {
+    if (!rooms.has(roomId)) return;
+    const prev = rooms.get(selectedRoomId);
+    selectedRoomId = roomId;
+    if (prev) updateRoomVisual(prev);
+    const curr = rooms.get(selectedRoomId);
+    updateRoomVisual(curr);
+    syncUIForSelectedRoom();
+    if (shouldFocus) focusOnRoom(curr);
+}
+
+function focusOnRoom(room) {
+    if (!room) return;
+    const wp = new THREE.Vector3();
+    room.rootGroup.getWorldPosition(wp);
+    camera.position.set(wp.x + 8.5, wp.y + 8.5, wp.z + 9.5);
+    controls.target.copy(wp);
+    controls.update();
+}
+
+function setCameraView(mode) {
+    const maxDim = Math.max(modelSize.x, modelSize.y, modelSize.z) || 40;
+    const ty = modelSize.y * 0.38;
+    controls.target.set(0, ty, 0);
+    if (mode === 'top') camera.position.set(0, ty + maxDim * 1.25, 0.5);
+    else if (mode === 'front') camera.position.set(0, ty + maxDim * 0.25, maxDim * 1.15);
+    else if (mode === 'side') camera.position.set(maxDim * 1.15, ty + maxDim * 0.25, 0);
+    else camera.position.set(maxDim * 0.92, maxDim * 0.68, maxDim * 0.92);
+    controls.update();
+}
+
+function applyCutaway() {
+    const planes = isCutaway ? [roofCutPlane] : [];
+    for (const mat of buildingMaterials) mat.clippingPlanes = planes;
+    for (const room of rooms.values()) {
+        room.holo.sprite.position.y = isCutaway ? 2.2 : 3.2;
+    }
+}
+
+function pauseLiveSyncForManual() {
+    if (!liveSyncEnabled) return;
+    liveSyncEnabled = false;
+    const btn = document.getElementById('btn-live-sync');
+    btn.classList.remove('active');
+    btn.textContent = '⏸️ Canlı Veri: DURAKLATILDI (Manuel)';
+}
+
+// Modeli Yükle
+const loader = new GLTFLoader();
+loader.load(
+    MODEL_URL,
+    (gltf) => {
+        document.getElementById('loader-title').textContent = 'Sahne hazırlanıyor...';
+        document.getElementById('loader-fill').style.width = '100%';
+
+        requestAnimationFrame(() => {
+            currentModel = gltf.scene;
+            const box = new THREE.Box3().setFromObject(currentModel);
+            const center = box.getCenter(new THREE.Vector3());
+            modelSize = box.getSize(new THREE.Vector3());
+
+            currentModel.position.x -= center.x;
+            currentModel.position.z -= center.z;
+            currentModel.position.y -= box.min.y;
+            scene.add(currentModel);
+            setCameraView('iso');
+
+            const foundZones = [];
+            currentModel.traverse((child) => {
+                if (!child.isMesh) return;
+                const n = child.name || '';
+                if (
+                    n.startsWith('ALARM_ZONE_') ||
+                    n.startsWith('SENSOR_LIGHT_') ||
+                    n.startsWith('SENSOR_PIR_') ||
+                    n.startsWith('SENSOR_POWER_') ||
+                    n.startsWith('SENSOR_ENV_')
+                ) {
+                    specialNodes.add(child);
+                    if (n.startsWith('ALARM_ZONE_')) {
+                        foundZones.push({ id: n.replace('ALARM_ZONE_', ''), mesh: child });
+                    }
+                } else if (child.material) {
+                    if (Array.isArray(child.material)) child.material.forEach((m) => buildingMaterials.add(m));
+                    else buildingMaterials.add(child.material);
+                }
+            });
+
+            foundZones.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+            const sel = document.getElementById('room-select');
+            sel.innerHTML = '';
+
+            for (const item of foundZones) {
+                const id = item.id;
+                const az = item.mesh;
+                roomOrder.push(id);
+
+                az.geometry.computeBoundingBox();
+                const rSize = new THREE.Vector3();
+                az.geometry.boundingBox.getSize(rSize);
+
+                az.material = new THREE.MeshStandardMaterial({
+                    color: 0xff1111, emissive: 0xff0000, emissiveIntensity: 1.2,
+                    transparent: true, opacity: 0.34, roughness: 0.3,
+                    side: THREE.DoubleSide, depthWrite: false
+                });
+                az.renderOrder = 3;
+                az.visible = false;
+
+                const rootGroup = new THREE.Group();
+                rootGroup.position.copy(az.position);
+                currentModel.add(rootGroup);
+
+                const hitMesh = new THREE.Mesh(az.geometry, new THREE.MeshBasicMaterial({ visible: false }));
+                hitMesh.userData.roomId = id;
+                rootGroup.add(hitMesh);
+
+                const edges = new THREE.EdgesGeometry(az.geometry);
+                const selectionOutline = new THREE.LineSegments(
+                    edges,
+                    new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 })
+                );
+                selectionOutline.visible = false;
+                rootGroup.add(selectionOutline);
+
+                const holo = createHoloLabel();
+                holo.sprite.position.set(0, 3.2, 0);
+                rootGroup.add(holo.sprite);
+
+                const radarRings = [];
+                for (let i = 0; i < 2; i++) {
+                    const rMat = new THREE.MeshBasicMaterial({
+                        color: 0x10b981, transparent: true, opacity: 0.85,
+                        side: THREE.DoubleSide, depthWrite: false
+                    });
+                    const ring = new THREE.Mesh(sharedRingGeo, rMat);
+                    ring.position.set(0, -rSize.y * 0.45, 0);
+                    ring.userData.phase = i * 0.5;
+                    ring.userData.maxScale = Math.min(rSize.x, rSize.z) * 0.95;
+                    ring.visible = false;
+                    rootGroup.add(ring);
+                    radarRings.push(ring);
+                }
+
+                const gasGroup = new THREE.Group();
+                for (let i = 0; i < 8; i++) {
+                    const gMat = new THREE.MeshBasicMaterial({
+                        color: i % 2 === 0 ? 0xf59e0b : 0xa3e635,
+                        transparent: true, opacity: 0.36, depthWrite: false
+                    });
+                    const puff = new THREE.Mesh(sharedGasGeo, gMat);
+                    const bx = (Math.random() - 0.5) * rSize.x * 0.65;
+                    const bz = (Math.random() - 0.5) * rSize.z * 0.65;
+                    puff.position.set(bx, 0, bz);
+                    puff.scale.setScalar(0.65 + Math.random() * 0.7);
+                    puff.userData = { baseX: bx, baseZ: bz, speed: 0.45 + Math.random() * 0.4, phase: Math.random() * 6.28 };
+                    gasGroup.add(puff);
+                }
+                gasGroup.visible = false;
+                rootGroup.add(gasGroup);
+
+                const fireGroup = new THREE.Group();
+                for (let i = 0; i < 6; i++) {
+                    const fMat = new THREE.MeshBasicMaterial({
+                        color: i % 3 === 0 ? 0xfef08a : i % 2 === 0 ? 0xf97316 : 0xef4444,
+                        transparent: true, opacity: 0.88, depthWrite: false
+                    });
+                    const fl = new THREE.Mesh(sharedFlameGeo, fMat);
+                    const fx = (Math.random() - 0.5) * Math.min(1.6, rSize.x * 0.4);
+                    const fz = (Math.random() - 0.5) * Math.min(1.6, rSize.z * 0.4);
+                    fl.position.set(fx, -rSize.y * 0.30, fz);
+                    fl.scale.setScalar(0.65 + Math.random() * 0.7);
+                    fl.userData = { phase: Math.random() * 6.28, baseY: fl.position.y };
+                    fireGroup.add(fl);
+                }
+                fireGroup.visible = false;
+                rootGroup.add(fireGroup);
+
+                const lightMesh = currentModel.getObjectByName(`SENSOR_LIGHT_${id}`);
+                let lightCone = null;
+                if (lightMesh && lightMesh.isMesh) {
+                    lightMesh.material = new THREE.MeshStandardMaterial({
+                        color: 0xf8fafc, emissive: 0x1e293b, emissiveIntensity: 0.1, roughness: 0.2
+                    });
+                    const coneR = Math.min(2.2, Math.min(rSize.x, rSize.z) * 0.45);
+                    lightCone = new THREE.Mesh(
+                        new THREE.ConeGeometry(coneR, 2.3, 18, 1, true),
+                        new THREE.MeshBasicMaterial({
+                            color: 0xfef3c7, transparent: true, opacity: 0.14,
+                            side: THREE.DoubleSide, depthWrite: false
+                        })
+                    );
+                    lightCone.position.set(0, -1.2, 0);
+                    lightCone.visible = false;
+                    lightMesh.add(lightCone);
+                }
+
+                const pirMesh = currentModel.getObjectByName(`SENSOR_PIR_${id}`);
+                if (pirMesh && pirMesh.isMesh) {
+                    pirMesh.material = new THREE.MeshStandardMaterial({
+                        color: 0x10b981, emissive: 0x064e3b, emissiveIntensity: 0.25, roughness: 0.3
+                    });
+                }
+
+                const powerMesh = currentModel.getObjectByName(`SENSOR_POWER_${id}`);
+                let powerBar = null;
+                if (powerMesh && powerMesh.isMesh) {
+                    powerMesh.material = new THREE.MeshStandardMaterial({
+                        color: 0x1e293b, emissive: 0x0f172a, roughness: 0.4, metalness: 0.5
+                    });
+                    powerBar = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.06, 0.60, 0.15),
+                        new THREE.MeshStandardMaterial({
+                            color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 1.5, roughness: 0.2
+                        })
+                    );
+                    powerBar.position.set(-0.09, 0, 0);
+                    powerMesh.add(powerBar);
+                }
+
+                const envMesh = currentModel.getObjectByName(`SENSOR_ENV_${id}`);
+                if (envMesh && envMesh.isMesh) {
+                    envMesh.material = new THREE.MeshStandardMaterial({
+                        color: 0x38bdf8, emissive: 0x22c55e, emissiveIntensity: 0.9, roughness: 0.3
+                    });
+                }
+
+                const roomObj = {
+                    id, alarmZone: az, rootGroup, hitMesh, selectionOutline, holo,
+                    radarRings, gasGroup, fireGroup, lightMesh, lightCone, pirMesh, powerMesh, powerBar, envMesh,
+                    state: {
+                        temperature: 23.5 + (Math.random() * 2.0),
+                        humidity: 45 + Math.floor(Math.random() * 8),
+                        current: 0.45,
+                        lightOn: false, motionDetected: false, gasAlarm: false,
+                        flameDetected: false, manualAlarm: false, gasValue: 310
+                    }
+                };
+                rooms.set(id, roomObj);
+                updateRoomVisual(roomObj);
+
+                const opt = document.createElement('option');
+                opt.value = id;
+                opt.textContent = id;
+                sel.appendChild(opt);
+            }
+
+            if (rooms.has('oda_06')) selectRoom('oda_06', false);
+            else if (roomOrder.length > 0) selectRoom(roomOrder[0], false);
+
+            applyCutaway();
+            document.getElementById('status').textContent = `✅ Hazır (${roomOrder.length} oda aktif)`;
+            document.getElementById('status').style.color = '#4ade80';
+            document.getElementById('loader-overlay').classList.add('hidden');
+            pollFlaskLive();
+        });
+    },
+    (xhr) => {
+        const fill = document.getElementById('loader-fill');
+        const pctEl = document.getElementById('loader-pct');
+        if (xhr.lengthComputable && xhr.total > 0) {
+            const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+            fill.style.width = `${pct}%`;
+            pctEl.textContent = `%${pct} (${(xhr.loaded / 1048576).toFixed(1)} / ${(xhr.total / 1048576).toFixed(1)} MB)`;
+        } else {
+            pctEl.textContent = `${(xhr.loaded / 1048576).toFixed(1)} MB indirildi...`;
+        }
+    },
+    (err) => {
+        console.error('GLB hatası:', err);
+        document.getElementById('loader-title').textContent = '3D Model Yüklenemedi';
+        document.getElementById('loader-pct').textContent = 'Model dosyası bulunamadı veya bağlantı koptu.';
+        document.getElementById('retryBtn').style.display = 'inline-block';
+    }
+);
+
+// Raycasting (3D'de odaya tıklayarak seç)
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let downPos = { x: 0, y: 0 };
+renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+    if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5 || rooms.size === 0) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(Array.from(rooms.values()).map((r) => r.hitMesh), false);
+    if (hits.length > 0 && hits[0].object.userData.roomId) {
+        selectRoom(hits[0].object.userData.roomId, false);
+    }
+});
+
+// Panel gizle/aç
+document.getElementById('btn-hide-hud').addEventListener('click', () => document.getElementById('hud').classList.add('collapsed'));
+document.getElementById('hud-toggle').addEventListener('click', () => document.getElementById('hud').classList.remove('collapsed'));
+
+// Kamera ve Görünüm Kontrolleri
+document.getElementById('room-select').addEventListener('change', (e) => selectRoom(e.target.value, true));
+document.getElementById('btn-focus-room').addEventListener('click', () => focusOnRoom(rooms.get(selectedRoomId)));
+document.getElementById('btn-reset').addEventListener('click', () => setCameraView('iso'));
+document.getElementById('btn-top').addEventListener('click', () => setCameraView('top'));
+document.getElementById('btn-front').addEventListener('click', () => setCameraView('front'));
+document.getElementById('btn-side').addEventListener('click', () => setCameraView('side'));
+
+document.getElementById('btn-cutaway').addEventListener('click', (e) => {
+    isCutaway = !isCutaway;
+    e.target.classList.toggle('active', isCutaway);
+    e.target.textContent = isCutaway ? '🏠 Çatıyı Geri Göster' : '✂️ Çatıyı Gizle (4. Kat İç Görünüm)';
+    applyCutaway();
+});
+
+document.getElementById('btn-labels').addEventListener('click', (e) => {
+    showLabels = !showLabels;
+    e.target.classList.toggle('active', showLabels);
+    for (const r of rooms.values()) updateRoomVisual(r);
+});
+
+document.getElementById('btn-wireframe').addEventListener('click', (e) => {
+    isWireframe = !isWireframe;
+    e.target.classList.toggle('active', isWireframe);
+    if (!currentModel) return;
+    currentModel.traverse((child) => {
+        if (!child.isMesh || specialNodes.has(child)) return;
+        if (isWireframe) {
+            if (!child.userData.origMaterial) child.userData.origMaterial = child.material;
+            child.material = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8, wireframe: true,
+                clippingPlanes: isCutaway ? [roofCutPlane] : []
+            });
+        } else if (child.userData.origMaterial) {
+            child.material = child.userData.origMaterial;
+        }
+    });
+    applyCutaway();
+});
+
+document.getElementById('btn-fullscreen').addEventListener('click', () => {
+    if (!document.fullscreenElement) stage.requestFullscreen?.();
+    else document.exitFullscreen?.();
+});
+
+// Manuel Sensör Testleri
+function mutateSelected(fn) {
+    const room = rooms.get(selectedRoomId);
+    if (!room) return;
+    if (room.id === 'oda_06') pauseLiveSyncForManual();
+    fn(room.state, room);
+    updateRoomVisual(room);
+    syncUIForSelectedRoom();
+}
+
+document.getElementById('btn-light').addEventListener('click', () => mutateSelected((st) => { st.lightOn = !st.lightOn; }));
+document.getElementById('btn-motion').addEventListener('click', () => mutateSelected((st) => { st.motionDetected = !st.motionDetected; }));
+document.getElementById('btn-gas').addEventListener('click', () => mutateSelected((st) => {
+    st.gasAlarm = !st.gasAlarm;
+    st.gasValue = st.gasAlarm ? 2900 : 310;
+}));
+document.getElementById('btn-flame').addEventListener('click', () => mutateSelected((st) => { st.flameDetected = !st.flameDetected; }));
+document.getElementById('btn-alarm').addEventListener('click', () => mutateSelected((st) => { st.manualAlarm = !st.manualAlarm; }));
+document.getElementById('sl-temp').addEventListener('input', (e) => mutateSelected((st) => { st.temperature = parseFloat(e.target.value); }));
+document.getElementById('sl-hum').addEventListener('input', (e) => mutateSelected((st) => { st.humidity = parseFloat(e.target.value); }));
+document.getElementById('sl-current').addEventListener('input', (e) => mutateSelected((st) => { st.current = parseFloat(e.target.value); }));
+
+document.getElementById('btn-demo').addEventListener('click', () => {
+    if (rooms.size === 0) return;
+    pauseLiveSyncForManual();
+    if (!isCutaway) document.getElementById('btn-cutaway').click();
+    for (const r of rooms.values()) {
+        Object.assign(r.state, { lightOn: false, motionDetected: false, gasAlarm: false, flameDetected: false, manualAlarm: false, temperature: 23.5, current: 0.4 });
+    }
+    const presets = {
+        oda_06: { flameDetected: true, temperature: 54, current: 3.8, lightOn: true },
+        oda_04: { lightOn: true, motionDetected: true, current: 1.9, temperature: 25.5 },
+        oda_09: { gasAlarm: true, gasValue: 3100, lightOn: true, current: 1.2 },
+        oda_12: { lightOn: true, motionDetected: true, current: 4.1, temperature: 27.0 },
+        oda_17: { manualAlarm: true, motionDetected: true },
+        oda_25: { lightOn: true, motionDetected: true, current: 1.1 }
+    };
+    for (const [id, patch] of Object.entries(presets)) {
+        const r = rooms.get(id);
+        if (r) Object.assign(r.state, patch);
+    }
+    for (const r of rooms.values()) updateRoomVisual(r);
+    if (rooms.has('oda_06')) selectRoom('oda_06', false);
+    syncUIForSelectedRoom();
+});
+
+document.getElementById('btn-all-alarm').addEventListener('click', () => {
+    pauseLiveSyncForManual();
+    const anyOff = Array.from(rooms.values()).some((r) => !r.state.manualAlarm);
+    for (const r of rooms.values()) {
+        r.state.manualAlarm = anyOff;
+        updateRoomVisual(r);
+    }
+    syncUIForSelectedRoom();
+});
+
+document.getElementById('btn-clear-all').addEventListener('click', () => {
+    for (const r of rooms.values()) {
+        Object.assign(r.state, { lightOn: false, motionDetected: false, gasAlarm: false, flameDetected: false, manualAlarm: false, temperature: 24.0, humidity: 48, current: 0.45 });
+        updateRoomVisual(r);
+    }
+    syncUIForSelectedRoom();
+});
+
+document.getElementById('btn-live-sync').addEventListener('click', (e) => {
+    liveSyncEnabled = !liveSyncEnabled;
+    e.target.classList.toggle('active', liveSyncEnabled);
+    e.target.textContent = liveSyncEnabled ? '📡 Canlı Veri Senkronu: AÇIK' : '⏸️ Canlı Veri: DURAKLATILDI (Manuel)';
+    if (liveSyncEnabled) pollFlaskLive();
+});
+
+// Gerçek ESP32 LED Kontrolü (Flask /api/light/on - off + MQTT)
+document.getElementById('btn-real-led').addEventListener('click', async () => {
+    const room = rooms.get(selectedRoomId);
+    if (!room) return;
+    room.state.lightOn = !room.state.lightOn;
+    updateRoomVisual(room);
+    syncUIForSelectedRoom();
+
+    if (room.id === 'oda_06') {
+        try {
+            await fetch(`/api/light/${room.state.lightOn ? 'on' : 'off'}`, { method: 'POST' });
+        } catch (err) {
+            console.error('Flask LED API hatası:', err);
+        }
+    } else if (mqttClient) {
+        mqttClient.publish(`dijitalikiz/${room.id}/led`, room.state.lightOn ? 'ON' : 'OFF');
+    }
+});
+
+// Klavye kısayolları
+window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const k = e.key.toLowerCase();
+    if (k === 'a') document.getElementById('btn-alarm').click();
+    if (k === 'l') document.getElementById('btn-light').click();
+    if (k === 'm') document.getElementById('btn-motion').click();
+    if (k === 'g') document.getElementById('btn-gas').click();
+    if (k === 'f') document.getElementById('btn-flame').click();
+    if (k === 'c') document.getElementById('btn-cutaway').click();
+    if (k === 'r') setCameraView('iso');
+});
+
+// 1) Canlı MQTT (HiveMQ WSS dijitalikiz/+)
+const mqttBadge = document.getElementById('mqtt-status');
+let mqttClient = null;
+
+function applySensorPayload(targetId, d, sourceLabel) {
+    const room = rooms.get(targetId);
+    if (!room) return;
+    const st = room.state;
+    if (d.temperature !== undefined && d.temperature !== null) st.temperature = Number(d.temperature);
+    if (d.humidity !== undefined && d.humidity !== null) st.humidity = Number(d.humidity);
+    if (d.current !== undefined && d.current !== null) st.current = Number(d.current);
+    if (d.light_detected !== undefined) st.lightOn = Boolean(d.light_detected);
+    if (d.motion_detected !== undefined) st.motionDetected = Boolean(d.motion_detected);
+    if (d.gas !== undefined && d.gas !== null) st.gasValue = Number(d.gas);
+    if (d.gas_alarm !== undefined) st.gasAlarm = Boolean(d.gas_alarm);
+    else if (d.gas !== undefined) st.gasAlarm = Number(d.gas) > 2000;
+    if (d.flame_detected !== undefined) st.flameDetected = Boolean(d.flame_detected);
+
+    updateRoomVisual(room);
+    syncUIForSelectedRoom();
+    document.getElementById('last-msg').textContent =
+        `${sourceLabel} → ${targetId} (${new Date().toLocaleTimeString('tr-TR')})`;
+}
+
+if (window.mqtt) {
+    mqttClient = window.mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
+        clientId: 'CampusTwin_' + Math.random().toString(16).slice(2, 8),
+        reconnectPeriod: 3000
+    });
+    mqttClient.on('connect', () => {
+        mqttBadge.textContent = 'MQTT Bağlı';
+        mqttBadge.className = 'badge badge-ok';
+        mqttClient.subscribe('dijitalikiz/+');
+    });
+    mqttClient.on('offline', () => {
+        mqttBadge.textContent = 'API Modu';
+        mqttBadge.className = 'badge badge-warn';
+    });
+    mqttClient.on('message', (topic, message) => {
+        if (!liveSyncEnabled) return;
+        const parts = topic.split('/');
+        if (parts.length !== 2 || parts[0] !== 'dijitalikiz') return;
+        const targetId = MQTT_ALIASES[parts[1]] || parts[1];
+        try {
+            applySensorPayload(targetId, JSON.parse(message.toString()), `MQTT [${parts[1]}]`);
+        } catch (err) {
+            console.error('MQTT JSON hatası:', err);
+        }
+    });
+} else {
+    mqttBadge.textContent = 'API Modu';
+    mqttBadge.className = 'badge badge-warn';
+}
+
+// 2) Flask /api/live (Supabase) yedek senkronizasyonu (oda_06 = Lab 1)
+async function pollFlaskLive() {
+    if (!liveSyncEnabled || !rooms.has('oda_06')) return;
+    try {
+        const res = await fetch('/api/live?t=' + Date.now());
+        if (!res.ok) return;
+        const d = await res.json();
+        if (d && Object.keys(d).length > 0) {
+            applySensorPayload('oda_06', d, 'API /live');
+        }
+    } catch (_) {
+        // Sessizce geç (MQTT veya manuel test çalışmaya devam eder)
+    }
+}
+setInterval(pollFlaskLive, 5000);
+
+// Yeniden Boyutlandırma (ResizeObserver iframe sekmesi için en güveniliri!)
+const resizeObserver = new ResizeObserver(() => {
+    const w = stage.clientWidth;
+    const h = Math.max(stage.clientHeight, 1);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+    labelRenderer.setSize(w, h);
+});
+resizeObserver.observe(stage);
+
+// Animasyon & Dinamik Işık Havuzu
+const clock = new THREE.Clock();
+const tmpWorldPos = new THREE.Vector3();
+
+function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    const t = clock.getElapsedTime();
+    const alarmPulse = 0.5 + 0.5 * Math.sin(t * 7.5);
+
+    let lightIdx = 0;
+    const ordered = selectedRoomId && rooms.has(selectedRoomId)
+        ? [rooms.get(selectedRoomId), ...Array.from(rooms.values()).filter((r) => r.id !== selectedRoomId)]
+        : Array.from(rooms.values());
+
+    for (const room of ordered) {
+        const st = room.state;
+        const alarm = isRoomAlarm(st);
+
+        if (alarm) {
+            room.alarmZone.material.opacity = 0.16 + alarmPulse * 0.30;
+            room.alarmZone.material.emissiveIntensity = 0.7 + alarmPulse * 1.5;
+        }
+        if (st.motionDetected) {
+            for (const ring of room.radarRings) {
+                const p = (t * 0.65 + ring.userData.phase) % 1.0;
+                const sc = 0.4 + p * ring.userData.maxScale;
+                ring.scale.set(sc, sc, 1);
+                ring.material.opacity = (1.0 - p) * 0.85;
+            }
+        }
+        if (st.gasAlarm) {
+            for (const puff of room.gasGroup.children) {
+                const u = puff.userData;
+                puff.position.y = -1.0 + ((t * u.speed + u.phase) % 2.0);
+                puff.position.x = u.baseX + Math.sin(t * 1.4 + u.phase) * 0.22;
+                puff.position.z = u.baseZ + Math.cos(t * 1.2 + u.phase) * 0.22;
+            }
+        }
+        if (st.flameDetected) {
+            for (const fl of room.fireGroup.children) {
+                const p = fl.userData.phase;
+                fl.scale.y = 0.75 + 0.45 * Math.sin(t * 16 + p);
+                fl.position.y = fl.userData.baseY + Math.sin(t * 12 + p) * 0.08;
+            }
+        }
+        if (room.powerBar) {
+            const freq = 2.0 + st.current * 2.5;
+            room.powerBar.material.emissiveIntensity = 1.0 + 0.6 * (0.5 + 0.5 * Math.sin(t * freq));
+        }
+
+        if (lightIdx < MAX_LIGHTS && (alarm || st.lightOn)) {
+            const pl = lightPool[lightIdx++];
+            room.rootGroup.getWorldPosition(tmpWorldPos);
+            pl.position.set(tmpWorldPos.x, tmpWorldPos.y + 0.30, tmpWorldPos.z);
+            pl.visible = true;
+            if (st.flameDetected) {
+                pl.color.setHex(0xff4500);
+                pl.intensity = 10 + Math.sin(t * 20) * 6 + alarmPulse * 10;
+            } else if (alarm) {
+                pl.color.setHex(0xff0000);
+                pl.intensity = 6 + alarmPulse * 20;
+            } else {
+                pl.color.setHex(0xfff3cc);
+                pl.intensity = 16;
+            }
+        }
+    }
+
+    for (let i = lightIdx; i < MAX_LIGHTS; i++) {
+        lightPool[i].visible = false;
+        lightPool[i].intensity = 0;
+    }
+
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

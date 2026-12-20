@@ -58,6 +58,7 @@ body {
     display: flex;
     align-items: center;
     gap: 12px;
+    text-decoration: none;
 }
 
 .nav-btn:hover { background: #1e293b; color: var(--text-main); }
@@ -157,9 +158,10 @@ body {
 <!-- SOL MENÜ -->
 <div class="sidebar">
     <h2>🏫 Dijital İkiz</h2>
-    <button class="nav-btn active" onclick="switchTab('tb-dash')">🛰️ ThingsBoard Pano</button>
-    <button class="nav-btn" onclick="switchTab('control-dash')">🕹️ Uzaktan Kontrol</button>
-    <button class="nav-btn" onclick="switchTab('events-dash')">📋 Sistem Olayları</button>
+    <button class="nav-btn active" data-tab="tb-dash" onclick="switchTab('tb-dash', this)">🛰️ ThingsBoard Pano</button>
+    <button class="nav-btn" data-tab="control-dash" onclick="switchTab('control-dash', this)">🕹️ Uzaktan Kontrol</button>
+    <button class="nav-btn" data-tab="events-dash" onclick="switchTab('events-dash', this)">📋 Sistem Olayları</button>
+    <button class="nav-btn" data-tab="twin3d-dash" onclick="switchTab('twin3d-dash', this)">🧊 3D Dijital İkiz</button>
 </div>
 
 <!-- ANA İÇERİK -->
@@ -168,6 +170,9 @@ body {
     <div class="header-bar">
         <h1 id="page-title">ThingsBoard Canlı Panosu</h1>
         <div class="header-right">
+            <a id="open3dStandaloneBtn" href="/3d" target="_blank" class="bridge-btn" style="display:none; text-decoration:none; background:#0284c7;">
+                ↗ Tam Sayfada Aç
+            </a>
             <button id="bridgeToggleBtn" class="bridge-btn" onclick="toggleBridge()">
                 ⏳ Durum kontrol ediliyor...
             </button>
@@ -203,22 +208,49 @@ body {
         </div>
     </div>
 
+    <!-- TAB 4: 3D DİJİTAL İKİZ -->
+    <div id="twin3d-dash" class="tab-content">
+        <div class="tb-container">
+            <iframe id="twin3d-frame" data-src="/3d?embed=1" allowfullscreen></iframe>
+        </div>
+    </div>
+
 </div>
 
 <script>
-function switchTab(tabId) {
+function switchTab(tabId, btnEl) {
+    const targetTab = document.getElementById(tabId);
+    if (!targetTab) return;
+
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
 
-    document.getElementById(tabId).classList.add('active');
-    event.currentTarget.classList.add('active');
+    targetTab.classList.add('active');
+    const activeBtn = btnEl || document.querySelector(`.nav-btn[data-tab="${tabId}"]`);
+    if (activeBtn) activeBtn.classList.add('active');
 
     const titles = {
         'tb-dash': 'ThingsBoard Canlı Panosu',
         'control-dash': 'Uzaktan Cihaz Kontrolü',
-        'events-dash': 'Sistem Olay Günlüğü'
+        'events-dash': 'Sistem Olay Günlüğü',
+        'twin3d-dash': '3D Kampüs Dijital İkizi'
     };
-    document.getElementById('page-title').innerText = titles[tabId];
+    document.getElementById('page-title').innerText = titles[tabId] || 'Dijital İkiz';
+
+    const open3dBtn = document.getElementById('open3dStandaloneBtn');
+    if (open3dBtn) open3dBtn.style.display = tabId === 'twin3d-dash' ? 'inline-block' : 'none';
+
+    if (tabId === 'twin3d-dash') {
+        const frame = document.getElementById('twin3d-frame');
+        if (frame && !frame.getAttribute('src')) {
+            frame.setAttribute('src', frame.dataset.src);
+        }
+    }
+}
+
+const initialHashTab = window.location.hash.replace('#', '');
+if (initialHashTab) {
+    switchTab(initialHashTab);
 }
 
 // UZAKTAN IŞIK KONTROLÜ (app.py /api/light/on - off)
