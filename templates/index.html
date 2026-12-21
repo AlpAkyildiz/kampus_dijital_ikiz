@@ -684,6 +684,329 @@ body {
 .form-msg.ok { background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
 .form-msg.err { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; }
 
+/* UZAKTAN KONTROL + KARBON ANALİTİĞİ BÖLÜMÜ */
+.relay-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+}
+
+.relay-strip-info {
+    flex: 1;
+    min-width: 260px;
+}
+
+.relay-strip-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.relay-strip-actions .action-btn {
+    min-width: 155px;
+    flex: none;
+}
+
+.relay-strip .status-badge {
+    margin-top: 10px;
+}
+
+.carbon-section {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    padding: 20px 22px;
+}
+
+.carbon-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.carbon-source-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    background: rgba(34, 197, 94, 0.13);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #86efac;
+}
+
+.carbon-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.csv-btn {
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.15);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.18s;
+}
+
+.csv-btn:hover {
+    background: rgba(56, 189, 248, 0.28);
+    color: #fff;
+}
+
+.carbon-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 13px;
+    margin-bottom: 18px;
+}
+
+.c-kpi {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 15px 16px;
+}
+
+.c-kpi.waste-highlight {
+    border-color: rgba(245, 158, 11, 0.4);
+    background: linear-gradient(160deg, rgba(15, 23, 42, 0.95), rgba(69, 26, 3, 0.22));
+}
+
+.c-kpi.eco-highlight {
+    border-color: rgba(34, 197, 94, 0.35);
+    background: linear-gradient(160deg, rgba(15, 23, 42, 0.95), rgba(6, 78, 59, 0.22));
+}
+
+.c-kpi-lbl {
+    font-size: 0.73rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+}
+
+.c-kpi-val {
+    font-size: 1.38rem;
+    font-weight: 800;
+    color: #ffffff;
+    margin-top: 6px;
+}
+
+.c-kpi-sub {
+    font-size: 0.75rem;
+    color: #64748b;
+    margin-top: 5px;
+    line-height: 1.35;
+}
+
+.carbon-bottom-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+}
+
+.sub-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.sub-card h4 {
+    font-size: 0.96rem;
+    color: #f1f5f9;
+    margin-bottom: 4px;
+}
+
+.chart-legend {
+    display: flex;
+    gap: 14px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: 8px 0 12px;
+    flex-wrap: wrap;
+}
+
+.leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.leg-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+}
+
+.bars-wrap {
+    height: 195px;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 14px 8px 6px;
+    border-bottom: 1px solid var(--border-light);
+    overflow-x: auto;
+}
+
+.bar-col {
+    flex: 1;
+    min-width: 32px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+}
+
+.bar-stack {
+    width: 100%;
+    max-width: 34px;
+    height: 148px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    border-radius: 6px 6px 0 0;
+    overflow: hidden;
+    background: rgba(30, 41, 59, 0.35);
+}
+
+.bar-seg-waste {
+    background: linear-gradient(180deg, #f97316, #ea580c);
+    width: 100%;
+    transition: height 0.25s ease;
+}
+
+.bar-seg-active {
+    background: linear-gradient(180deg, #22c55e, #16a34a);
+    width: 100%;
+    transition: height 0.25s ease;
+}
+
+.bar-lbl {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.formula-note {
+    margin-top: 12px;
+    font-size: 0.73rem;
+    color: #64748b;
+    line-height: 1.45;
+}
+
+.sim-presets {
+    display: flex;
+    gap: 6px;
+    margin: 8px 0 10px;
+    flex-wrap: wrap;
+}
+
+.preset-chip {
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-card);
+    color: #cbd5e1;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.preset-chip.active {
+    background: rgba(59, 130, 246, 0.25);
+    border-color: var(--cyan);
+    color: #fff;
+}
+
+.sim-ctrl {
+    margin-bottom: 11px;
+}
+
+.sim-ctrl-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.77rem;
+    color: #cbd5e1;
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.sim-ctrl-head strong { color: var(--cyan); }
+
+.sim-ctrl input[type="range"] {
+    width: 100%;
+    accent-color: var(--cyan);
+    cursor: pointer;
+}
+
+.sim-ctrl select {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    color: var(--text-main);
+    font-size: 0.8rem;
+    font-weight: 600;
+    outline: none;
+}
+
+.sim-results {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-light);
+}
+
+.sim-res-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 9px;
+    padding: 10px;
+    text-align: center;
+}
+
+.sim-res-box span {
+    display: block;
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+}
+
+.sim-res-box strong {
+    font-size: 0.98rem;
+    color: #4ade80;
+    font-weight: 800;
+}
+
 .sidebar-backdrop {
     display: none;
     position: fixed;
@@ -705,7 +1028,9 @@ body {
     .sidebar.open { transform: translateX(0); }
     .sidebar-backdrop.open { display: block; }
     .menu-toggle { display: inline-flex; }
-    .control-layout, .admins-grid { grid-template-columns: 1fr; }
+    .control-layout, .admins-grid, .carbon-bottom-grid { grid-template-columns: 1fr; }
+    .carbon-kpi-grid { grid-template-columns: 1fr 1fr; }
+    .sim-results { grid-template-columns: 1fr; }
     .quick-pills { display: none; }
 }
 </style>
@@ -809,31 +1134,136 @@ body {
             </div>
         </section>
 
-        <!-- TAB 3: UZAKTAN CİHAZ KONTROLÜ -->
+        <!-- TAB 3: UZAKTAN CİHAZ KONTROLÜ & KARBON ANALİTİĞİ -->
         <section id="control-dash" class="tab-content">
-            <div class="control-layout">
-                <div class="panel-card">
+            <!-- Üst Şerit: LAB 1 Röle / Aydınlatma Kontrolü -->
+            <div class="panel-card relay-strip">
+                <div class="relay-strip-info">
                     <h3>💡 LAB 1 Aydınlatma Röle Kontrolü</h3>
-                    <p class="panel-desc">
+                    <p class="panel-desc" style="margin-bottom: 0;">
                         HiveMQ MQTT protokolü üzerinden sınıftaki ESP32 röle/aydınlatma hattına gerçek zamanlı açma ve kapatma komutu gönderin.
                     </p>
-                    <div class="btn-group">
-                        <button class="action-btn btn-on" onclick="sendControl('on')">💡 Işığı Aç</button>
-                        <button class="action-btn btn-off" onclick="sendControl('off')">🌑 Işığı Kapat</button>
-                    </div>
                     <div id="light-status" class="status-badge">Durum: Komut Bekleniyor</div>
                 </div>
+                <div class="relay-strip-actions">
+                    <button class="action-btn btn-on" onclick="sendControl('on')">💡 Işığı Aç</button>
+                    <button class="action-btn btn-off" onclick="sendControl('off')">🌑 Işığı Kapat</button>
+                </div>
+            </div>
 
-                <div class="panel-card">
-                    <h3>🖧 Haberleşme &amp; Bulut Durumu</h3>
-                    <p class="panel-desc">
-                        Aktif donanım ve bulut katmanı bağlantı parametreleri:
-                    </p>
-                    <div class="info-list">
-                        <div class="info-row"><span>Hedef Sınıf / Oda Eşleşmesi</span><strong>LAB 1 → oda_06 (4. Kat)</strong></div>
-                        <div class="info-row"><span>MQTT Kontrol Kanalı</span><strong>dijitalikiz/lab1/led</strong></div>
-                        <div class="info-row"><span>Veritabanı &amp; Telemetri</span><strong>Supabase PostgreSQL</strong></div>
-                        <div class="info-row"><span>ThingsBoard Köprü Modu</span><strong id="info-bridge-state">Kontrol ediliyor...</strong></div>
+            <!-- Alt Bölüm: Karbon Ayak İzi & Enerji Verimliliği Analizi -->
+            <div class="carbon-section">
+                <div class="carbon-header">
+                    <div>
+                        <h3>🌱 Karbon Ayak İzi &amp; Enerji Verimliliği Analizi</h3>
+                        <div class="carbon-source-tag">
+                            📡 Pilot Sınıf Gerçek Ölçümü: LAB 1 (oda_06) • Kapsam 2 (ETKB 0.442 kg CO₂e/kWh)
+                        </div>
+                    </div>
+                    <div class="carbon-controls">
+                        <button class="filter-btn" data-crange="24h" onclick="setCarbonRange('24h', this)">Son 24 Saat</button>
+                        <button class="filter-btn active" data-crange="7d" onclick="setCarbonRange('7d', this)">7 Gün</button>
+                        <button class="filter-btn" data-crange="15d" onclick="setCarbonRange('15d', this)">15 Gün Saha Testi</button>
+                        <button class="filter-btn" data-crange="all" onclick="setCarbonRange('all', this)">Tümü</button>
+                        <a id="carbonCsvBtn" href="/api/carbon/export.csv?range=7d" class="csv-btn">📥 CSV Rapor İndir</a>
+                    </div>
+                </div>
+
+                <!-- 4 Karbon Özet Kartı -->
+                <div class="carbon-kpi-grid">
+                    <div class="c-kpi">
+                        <div class="c-kpi-lbl">⚡ Toplam Enerji Tüketimi</div>
+                        <div class="c-kpi-val" id="cb-energy">-- Wh</div>
+                        <div class="c-kpi-sub" id="cb-energy-sub">Sensör geçmişi hesaplanıyor...</div>
+                    </div>
+                    <div class="c-kpi">
+                        <div class="c-kpi-lbl">🌍 Toplam Karbon Salımı</div>
+                        <div class="c-kpi-val" id="cb-co2-total">-- g CO₂e</div>
+                        <div class="c-kpi-sub" id="cb-co2-rate">Anlık salım hızı: -- g CO₂/saat</div>
+                    </div>
+                    <div class="c-kpi waste-highlight">
+                        <div class="c-kpi-lbl">⚠️ Boş Sınıfta İsraf Karbonu</div>
+                        <div class="c-kpi-val" id="cb-co2-waste" style="color:#fbbf24;">-- g CO₂e</div>
+                        <div class="c-kpi-sub" id="cb-waste-pct">Hareket yokken açık kalan yük analizi</div>
+                    </div>
+                    <div class="c-kpi eco-highlight">
+                        <div class="c-kpi-lbl">🌲 Ekolojik &amp; Mali Karşılık</div>
+                        <div class="c-kpi-val" id="cb-eco-val" style="color:#4ade80;">-- Ağaç-gün</div>
+                        <div class="c-kpi-sub" id="cb-cost-sub">Tahmini tüketim bedeli: ₺ --</div>
+                    </div>
+                </div>
+
+                <!-- Grafik + 33 Sınıf Kampüs Ölçekleme Simülatörü -->
+                <div class="carbon-bottom-grid">
+                    <div class="sub-card">
+                        <div>
+                            <h4>📊 Karbon Salım Kırılımı (Verimli Kullanım vs. Boş Sınıf İsrafı)</h4>
+                            <div class="chart-legend">
+                                <span class="leg-item"><span class="leg-dot" style="background:#22c55e;"></span>Verimli Kullanım (Sınıf Dolu)</span>
+                                <span class="leg-item"><span class="leg-dot" style="background:#f97316;"></span>İsraf Karbonu (Sınıf Boşken Açık Yük)</span>
+                            </div>
+                            <div id="carbonChartBars" class="bars-wrap">
+                                <div style="color:var(--text-muted); font-size:0.84rem; margin:auto;">Veriler yükleniyor...</div>
+                            </div>
+                        </div>
+                        <div class="formula-note">
+                            📐 <b>Akademik Metodoloji:</b> Anlık güç <code>P = 220V × I(ACS712) × 0.95</code> ile hesaplanıp zaman farkları üzerinden entegre edilir. Emisyon hesabı T.C. ETKB Ulusal Şebeke Faktörü (<code>0.442 kg CO₂e/kWh</code>) ve PIR anonim varlık verisiyle yapılır.
+                        </div>
+                    </div>
+
+                    <div class="sub-card">
+                        <div>
+                            <h4>🏢 4. Kat (33 Sınıf) &amp; Kampüs Yıllık Ölçekleme Simülatörü</h4>
+                            <p style="font-size:0.77rem; color:var(--text-muted); margin:4px 0 8px; line-height:1.45;">
+                                Pilot sınıf <b>LAB 1</b> ölçümünü referans alarak sistem tüm kat/fakülteye kurulduğunda yıllık önlenebilir karbon etkisini simüle edin:
+                            </p>
+
+                            <div class="sim-presets">
+                                <button type="button" class="preset-chip" onclick="setSimRooms(1, this)">1 Pilot Sınıf</button>
+                                <button type="button" class="preset-chip active" onclick="setSimRooms(33, this)">33 Sınıf (4. Kat)</button>
+                                <button type="button" class="preset-chip" onclick="setSimRooms(120, this)">120 Sınıf (Fakülte)</button>
+                            </div>
+
+                            <div class="sim-ctrl">
+                                <div class="sim-ctrl-head">
+                                    <span>🏫 Yaygınlaştırılan Sınıf Sayısı</span>
+                                    <strong id="lbl-sim-rooms">33 Sınıf</strong>
+                                </div>
+                                <input type="range" id="sim-rooms" min="1" max="200" step="1" value="33" oninput="onSimInput()">
+                            </div>
+
+                            <div class="sim-ctrl">
+                                <div class="sim-ctrl-head"><span>💡 Sınıf Başına Kurulu Yük Profili</span></div>
+                                <select id="sim-load-profile" onchange="onSimInput()">
+                                    <option value="360" selected>Standart Derslik Aydınlatması (360 W — 10×36W LED)</option>
+                                    <option value="1200">Bilgisayar / Elektronik Labı (1200 W — Işık + Cihaz)</option>
+                                    <option value="measured" id="opt-measured-load">LAB 1 Prototip Ölçülen Ortalama Güç (-- W)</option>
+                                </select>
+                            </div>
+
+                            <div class="sim-ctrl">
+                                <div class="sim-ctrl-head">
+                                    <span id="lbl-sim-waste-src">⚠️ Önlenen Boş Sınıf İsraf Oranı</span>
+                                    <strong id="lbl-sim-waste">20 %</strong>
+                                </div>
+                                <input type="range" id="sim-waste-pct" min="5" max="60" step="1" value="20" oninput="updateProjection()">
+                            </div>
+                        </div>
+
+                        <div class="sim-results">
+                            <div class="sim-res-box">
+                                <span>🛡️ Önlenen Karbon</span>
+                                <strong id="sim-res-co2">-- kg CO₂e/yıl</strong>
+                            </div>
+                            <div class="sim-res-box">
+                                <span>🌲 Ağaç Eşdeğeri</span>
+                                <strong id="sim-res-trees">-- Ağaç/yıl</strong>
+                            </div>
+                            <div class="sim-res-box">
+                                <span>💰 Mali Tasarruf</span>
+                                <strong id="sim-res-tl">₺ -- /yıl</strong>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -934,8 +1364,8 @@ const TAB_META = {
         subtitle: 'ThingsBoard Cloud EU telemetri göstergeleri ve geçmiş eğilim grafikleri'
     },
     'control-dash': {
-        title: 'Uzaktan Cihaz Kontrolü',
-        subtitle: 'MQTT protokolü üzerinden gerçek zamanlı sınıf aydınlatma ve röle kontrolü'
+        title: 'Uzaktan Kontrol & Karbon Analizi',
+        subtitle: 'MQTT aydınlatma kontrolü, gerçek zamanlı karbon ayak izi hesabı ve kampüs ölçekleme projeksiyonu'
     },
     'events-dash': {
         title: 'Sistem Olay Günlüğü',
@@ -984,6 +1414,7 @@ function switchTab(tabId, btnEl) {
 
     if (tabId === 'twin3d-dash') ensureFrameLoaded('twin3d-frame');
     if (tabId === 'tb-dash') ensureFrameLoaded('tb-frame');
+    if (tabId === 'control-dash') loadCarbonAnalytics();
     if (tabId === 'admins-dash') loadAdmins();
 
     if (window.location.hash !== '#' + tabId) {
@@ -1040,22 +1471,13 @@ let bridgeActive = false;
 
 function renderBridgeButton() {
     const btn = document.getElementById('bridgeToggleBtn');
-    const infoState = document.getElementById('info-bridge-state');
     if (!btn) return;
     if (bridgeActive) {
         btn.textContent = '⏹ Veri Akışını Durdur';
         btn.style.background = '#dc2626';
-        if (infoState) {
-            infoState.textContent = 'Aktif (Yeni satır geldikçe gönderiyor)';
-            infoState.style.color = '#4ade80';
-        }
     } else {
         btn.textContent = '▶ Veri Akışını Başlat';
         btn.style.background = '#16a34a';
-        if (infoState) {
-            infoState.textContent = 'Duraklatıldı (Kota Korumada)';
-            infoState.style.color = '#fbbf24';
-        }
     }
     btn.disabled = false;
 }
@@ -1097,6 +1519,155 @@ async function toggleBridge() {
     }
     renderBridgeButton();
 }
+
+// 🌱 KARBON AYAK İZİ VE KAMPÜS ÖLÇEKLEME ANALİTİĞİ
+let carbonRange = '7d';
+let measuredAvgPowerW = 110.0;
+let userTouchedWasteSlider = false;
+
+function formatEnergy(wh) {
+    if (wh >= 1000) return `${(wh / 1000).toFixed(2)} kWh`;
+    return `${wh.toFixed(1)} Wh`;
+}
+
+function formatCo2(grams) {
+    if (grams >= 1000) return `${(grams / 1000).toFixed(2)} kg CO₂e`;
+    return `${grams.toFixed(1)} g CO₂e`;
+}
+
+function setCarbonRange(rangeKey, btnEl) {
+    carbonRange = rangeKey;
+    document.querySelectorAll('[data-crange]').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    const csvBtn = document.getElementById('carbonCsvBtn');
+    if (csvBtn) csvBtn.href = `/api/carbon/export.csv?range=${encodeURIComponent(rangeKey)}`;
+    loadCarbonAnalytics();
+}
+
+function renderCarbonChart(series) {
+    const wrap = document.getElementById('carbonChartBars');
+    if (!wrap) return;
+    if (!series || series.length === 0) {
+        wrap.innerHTML = '<div style="color:var(--text-muted); font-size:0.84rem; margin:auto;">Seçilen tarih aralığında henüz sensör kaydı bulunmuyor.</div>';
+        return;
+    }
+
+    const visible = series.slice(-16);
+    const maxTotal = Math.max(...visible.map(s => (s.active_co2_g || 0) + (s.waste_co2_g || 0)), 0.001);
+
+    wrap.innerHTML = visible.map(item => {
+        const act = item.active_co2_g || 0;
+        const wst = item.waste_co2_g || 0;
+        const tot = act + wst;
+        const actPct = Math.max(0, Math.min(100, (act / maxTotal) * 100));
+        const wstPct = Math.max(0, Math.min(100, (wst / maxTotal) * 100));
+        const tip = `${item.label} • Toplam: ${tot.toFixed(2)} g CO₂e (Verimli: ${act.toFixed(2)} g | İsraf: ${wst.toFixed(2)} g)`;
+        return `
+            <div class="bar-col" title="${escapeHtml(tip)}">
+                <div class="bar-stack">
+                    <div class="bar-seg-waste" style="height:${wstPct.toFixed(1)}%;"></div>
+                    <div class="bar-seg-active" style="height:${actPct.toFixed(1)}%;"></div>
+                </div>
+                <span class="bar-lbl">${escapeHtml(item.label)}</span>
+            </div>
+        `;
+    }).join('');
+}
+
+async function loadCarbonAnalytics() {
+    try {
+        const res = await apiFetch(`/api/carbon/analytics?range=${encodeURIComponent(carbonRange)}&t=${Date.now()}`);
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+
+        const s = data.summary || {};
+        document.getElementById('cb-energy').textContent = formatEnergy(Number(s.energy_wh || 0));
+        document.getElementById('cb-energy-sub').textContent =
+            `${data.sample_count || 0} ölçüm • ${(data.monitored_hours || 0).toFixed(2)} saat aktif izleme`;
+
+        document.getElementById('cb-co2-total').textContent = formatCo2(Number(s.total_co2_g || 0));
+        document.getElementById('cb-co2-rate').textContent =
+            `Son anlık hız: ${(s.latest_co2_rate_g_per_h || 0).toFixed(1)} g CO₂/saat (${(s.latest_power_w || 0).toFixed(0)} W)`;
+
+        const wasteG = Number(s.waste_co2_g || 0);
+        const wastePct = Number(s.waste_ratio_pct || 0);
+        document.getElementById('cb-co2-waste').textContent = formatCo2(wasteG);
+        document.getElementById('cb-waste-pct').textContent = wastePct > 0
+            ? `Toplam salımın %${wastePct.toFixed(1)}'i sınıf boşken oluştu`
+            : 'Boş sınıfta açık kalan yük israfı tespit edilmedi (%0)';
+
+        // 1 ağaç yılda 22 kg = günde ~60.27 g CO2 emer
+        const treeDays = Number(s.total_co2_g || 0) / (22000 / 365);
+        document.getElementById('cb-eco-val').textContent = treeDays >= 365
+            ? `${(treeDays / 365).toFixed(2)} Ağaç-yıl`
+            : `${treeDays.toFixed(2)} Ağaç-gün`;
+        document.getElementById('cb-cost-sub').textContent =
+            `Tahmini tüketim tutarı: ₺ ${Number(s.cost_tl || 0).toFixed(2)}`;
+
+        if (s.avg_consuming_power_w > 0) {
+            measuredAvgPowerW = Number(s.avg_consuming_power_w);
+        }
+        const optMeasured = document.getElementById('opt-measured-load');
+        if (optMeasured) {
+            optMeasured.textContent = `LAB 1 Prototip Ölçülen Ortalama Güç (${measuredAvgPowerW.toFixed(0)} W)`;
+        }
+
+        if (!userTouchedWasteSlider && wastePct >= 5) {
+            const clamped = Math.min(60, Math.max(5, Math.round(wastePct)));
+            document.getElementById('sim-waste-pct').value = clamped;
+            document.getElementById('lbl-sim-waste-src').textContent = '⚠️ Önlenen İsraf Oranı (LAB 1 Gerçek Veri)';
+        }
+
+        renderCarbonChart(data.series || []);
+        updateProjection();
+    } catch (err) {
+        console.error('Karbon analitiği hatası:', err);
+    }
+}
+
+function setSimRooms(count, chipEl) {
+    document.getElementById('sim-rooms').value = count;
+    document.querySelectorAll('.preset-chip').forEach(c => c.classList.remove('active'));
+    if (chipEl) chipEl.classList.add('active');
+    updateProjection();
+}
+
+function onSimInput() {
+    const val = Number(document.getElementById('sim-rooms').value);
+    document.querySelectorAll('.preset-chip').forEach(c => c.classList.remove('active'));
+    updateProjection();
+}
+
+document.getElementById('sim-waste-pct').addEventListener('pointerdown', () => {
+    userTouchedWasteSlider = true;
+    document.getElementById('lbl-sim-waste-src').textContent = '⚠️ Önlenen Boş Sınıf İsraf Oranı (Manuel Senaryo)';
+});
+
+function updateProjection() {
+    const roomsCount = Number(document.getElementById('sim-rooms').value || 33);
+    const profileVal = document.getElementById('sim-load-profile').value;
+    const wastePct = Number(document.getElementById('sim-waste-pct').value || 20);
+
+    document.getElementById('lbl-sim-rooms').textContent = `${roomsCount} Sınıf`;
+    document.getElementById('lbl-sim-waste').textContent = `%${wastePct}`;
+
+    const loadW = profileVal === 'measured' ? measuredAvgPowerW : Number(profileVal);
+    // Akademik yıl kabulü: Günde 8 aktif ders saati × yılda 220 eğitim günü = 1760 saat/yıl
+    const annualHours = 8 * 220;
+    const totalAnnualKwh = roomsCount * (loadW / 1000) * annualHours;
+    const savedKwh = totalAnnualKwh * (wastePct / 100);
+    const savedCo2Kg = savedKwh * 0.442;
+    const savedTrees = savedCo2Kg / 22.0;
+    const savedTl = savedKwh * 4.20;
+
+    document.getElementById('sim-res-co2').textContent = savedCo2Kg >= 1000
+        ? `${(savedCo2Kg / 1000).toFixed(2)} ton/yıl`
+        : `${Math.round(savedCo2Kg).toLocaleString('tr-TR')} kg/yıl`;
+    document.getElementById('sim-res-trees').textContent = `${savedTrees.toFixed(1)} Ağaç`;
+    document.getElementById('sim-res-tl').textContent = `₺ ${Math.round(savedTl).toLocaleString('tr-TR')}`;
+}
+
+updateProjection();
 
 // SİSTEM OLAYLARI
 let cachedEvents = [];

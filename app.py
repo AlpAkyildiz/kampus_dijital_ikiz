@@ -1,8 +1,10 @@
 import requests
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
 from flask_cors import CORS
 from functools import wraps
 from werkzeug.security import check_password_hash, generate_password_hash
+import csv
+import io
 import os
 import re
 import mimetypes
@@ -706,6 +708,265 @@ def toggle_bridge():
         return jsonify({"ok": False, "error": res.text}), res.status_code
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
+
+# 🌱 KARBON AYAK İZİ VE ENERJİ ANALİTİĞİ (KAPSAM 2 — ETKB ULUSAL ŞEBEKE FAKTÖRÜ)
+GRID_VOLTAGE_V = 220.0
+POWER_FACTOR = 0.95
+TR_EMISSION_FACTOR_KG_PER_KWH = 0.442  # ETKB Türkiye Elektrik Şebekesi Emisyon Faktörü (kg CO2e / kWh)
+TREE_ANNUAL_CO2_KG = 22.0              # 1 yetişkin ağacın yıllık ortalama CO2 emilimi (kg / yıl)
+ELECTRICITY_TARIFF_TL_PER_KWH = 4.20   # Referans birim elektrik bedeli (TL / kWh)
+MAX_SAMPLE_GAP_SECONDS = 300.0         # >5 dk veri boşlukları (köprü/cihaz kapalı) entegrasyona katılmaz
+DEFAULT_SAMPLE_SECONDS = 3.0           # ESP32 örnekleme periyodu (3 sn)
+
+
+def _parse_sensor_dt(raw):
+    if not raw:
+        return None
+    s = str(raw).strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=None)
+        return dt
+    except Exception:
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+            try:
+                return datetime.strptime(s[:19], fmt)
+            except Exception:
+                continue
+    return None
+
+
+def _fetch_carbon_rows(range_key):
+    sb_url, sb_headers = _sb_creds()
+    if not sb_url or not sb_headers.get("apikey"):
+        return []
+
+    now_tr = datetime.utcnow() + timedelta(hours=3)
+    delta_map = {
+        "24h": timedelta(hours=24),
+        "7d": timedelta(days=7),
+        "15d": timedelta(days=15),
+    }
+    params = {
+        "select": "id,created_at,current,motion_detected,light_detected,light_value",
+        "order": "created_at.desc",
+        "limit": "5000",
+    }
+    if range_key in delta_map:
+        cutoff = (now_tr - delta_map[range_key]).strftime("%Y-%m-%dT%H:%M:%S")
+        params["created_at"] = f"gte.{cutoff}"
+
+    res = requests.get(
+        f"{sb_url}/rest/v1/sensor_data",
+        headers=sb_headers,
+        params=params,
+        timeout=15,
+    )
+    if res.status_code != 200:
+        return []
+    rows = res.json() or []
+    return rows if isinstance(rows, list) else []
+
+
+def _compute_carbon_analytics(rows, range_key="7d"):
+    parsed = []
+    for r in rows:
+        dt = _parse_sensor_dt(r.get("created_at"))
+        if dt is not None:
+            parsed.append((dt, r))
+
+    parsed.sort(key=lambda x: x[0])
+
+    total_kwh = 0.0
+    waste_kwh = 0.0
+    active_kwh = 0.0
+    total_sec = 0.0
+    waste_sec = 0.0
+    weighted_power_sum = 0.0
+    consuming_sec = 0.0
+
+    detailed_slices = []
+    unique_days = {dt.strftime("%Y-%m-%d") for dt, _ in parsed}
+    hourly_mode = (range_key == "24h") or (len(unique_days) <= 1)
+
+    buckets = {}
+
+    for idx, (dt, r) in enumerate(parsed):
+        if idx > 0:
+            gap = (dt - parsed[idx - 1][0]).total_seconds()
+            dt_sec = gap if 0 < gap <= MAX_SAMPLE_GAP_SECONDS else DEFAULT_SAMPLE_SECONDS
+        else:
+            dt_sec = DEFAULT_SAMPLE_SECONDS
+
+        try:
+            current_a = max(0.0, float(r.get("current") or 0.0))
+        except (TypeError, ValueError):
+            current_a = 0.0
+
+        motion = bool(r.get("motion_detected"))
+        light_on = bool(r.get("light_detected"))
+        power_w = GRID_VOLTAGE_V * current_a * POWER_FACTOR
+        slice_kwh = (power_w / 1000.0) * (dt_sec / 3600.0)
+        slice_co2_kg = slice_kwh * TR_EMISSION_FACTOR_KG_PER_KWH
+
+        is_consuming = (current_a > 0.05) or light_on
+        is_waste = (not motion) and is_consuming
+
+        total_kwh += slice_kwh
+        total_sec += dt_sec
+        if is_consuming:
+            weighted_power_sum += power_w * dt_sec
+            consuming_sec += dt_sec
+
+        if is_waste:
+            waste_kwh += slice_kwh
+            waste_sec += dt_sec
+        else:
+            active_kwh += slice_kwh
+
+        b_key = dt.strftime("%H:00") if hourly_mode else dt.strftime("%d.%m")
+        if b_key not in buckets:
+            buckets[b_key] = {"label": b_key, "active_co2_g": 0.0, "waste_co2_g": 0.0, "energy_wh": 0.0}
+        if is_waste:
+            buckets[b_key]["waste_co2_g"] += slice_co2_kg * 1000.0
+        else:
+            buckets[b_key]["active_co2_g"] += slice_co2_kg * 1000.0
+        buckets[b_key]["energy_wh"] += slice_kwh * 1000.0
+
+        detailed_slices.append({
+            "timestamp": dt.strftime("%Y-%m-%d %H:%M:%S"),
+            "current_a": round(current_a, 3),
+            "power_w": round(power_w, 2),
+            "duration_s": round(dt_sec, 1),
+            "motion": motion,
+            "status": "ISRAF (Bos Sinif)" if is_waste else "VERIMLI / NORMAL",
+            "energy_wh": round(slice_kwh * 1000.0, 4),
+            "co2_g": round(slice_co2_kg * 1000.0, 4),
+        })
+
+    total_co2_kg = total_kwh * TR_EMISSION_FACTOR_KG_PER_KWH
+    waste_co2_kg = waste_kwh * TR_EMISSION_FACTOR_KG_PER_KWH
+    active_co2_kg = active_kwh * TR_EMISSION_FACTOR_KG_PER_KWH
+
+    waste_ratio_pct = (waste_kwh / total_kwh * 100.0) if total_kwh > 0 else (
+        (waste_sec / total_sec * 100.0) if total_sec > 0 else 0.0
+    )
+
+    latest_current = detailed_slices[-1]["current_a"] if detailed_slices else 0.0
+    latest_power_w = detailed_slices[-1]["power_w"] if detailed_slices else 0.0
+    avg_consuming_power_w = (weighted_power_sum / consuming_sec) if consuming_sec > 0 else latest_power_w
+
+    series = [
+        {
+            "label": b["label"],
+            "active_co2_g": round(b["active_co2_g"], 3),
+            "waste_co2_g": round(b["waste_co2_g"], 3),
+            "energy_wh": round(b["energy_wh"], 3),
+        }
+        for b in buckets.values()
+    ]
+
+    return {
+        "ok": True,
+        "range": range_key,
+        "sample_count": len(parsed),
+        "monitored_hours": round(total_sec / 3600.0, 3),
+        "constants": {
+            "voltage_v": GRID_VOLTAGE_V,
+            "power_factor": POWER_FACTOR,
+            "emission_factor_kg_per_kwh": TR_EMISSION_FACTOR_KG_PER_KWH,
+            "tree_annual_co2_kg": TREE_ANNUAL_CO2_KG,
+            "tariff_tl_per_kwh": ELECTRICITY_TARIFF_TL_PER_KWH,
+        },
+        "summary": {
+            "energy_wh": round(total_kwh * 1000.0, 3),
+            "energy_kwh": round(total_kwh, 6),
+            "total_co2_g": round(total_co2_kg * 1000.0, 3),
+            "total_co2_kg": round(total_co2_kg, 6),
+            "waste_co2_g": round(waste_co2_kg * 1000.0, 3),
+            "waste_co2_kg": round(waste_co2_kg, 6),
+            "active_co2_g": round(active_co2_kg * 1000.0, 3),
+            "waste_ratio_pct": round(waste_ratio_pct, 1),
+            "latest_current_a": round(latest_current, 2),
+            "latest_power_w": round(latest_power_w, 1),
+            "latest_co2_rate_g_per_h": round((latest_power_w / 1000.0) * TR_EMISSION_FACTOR_KG_PER_KWH * 1000.0, 2),
+            "avg_consuming_power_w": round(avg_consuming_power_w, 1),
+            "cost_tl": round(total_kwh * ELECTRICITY_TARIFF_TL_PER_KWH, 4),
+            "waste_cost_tl": round(waste_kwh * ELECTRICITY_TARIFF_TL_PER_KWH, 4),
+            "tree_year_equiv": round(total_co2_kg / TREE_ANNUAL_CO2_KG, 5),
+        },
+        "series": series,
+        "slices": detailed_slices,
+    }
+
+
+@app.route("/api/carbon/analytics", methods=["GET"])
+@login_required
+def api_carbon_analytics():
+    range_key = request.args.get("range", "7d")
+    if range_key not in ("24h", "7d", "15d", "all"):
+        range_key = "7d"
+    try:
+        rows = _fetch_carbon_rows(range_key)
+        result = _compute_carbon_analytics(rows, range_key)
+        result.pop("slices", None)
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/carbon/export.csv", methods=["GET"])
+@login_required
+def api_carbon_export_csv():
+    range_key = request.args.get("range", "7d")
+    if range_key not in ("24h", "7d", "15d", "all"):
+        range_key = "7d"
+    rows = _fetch_carbon_rows(range_key)
+    result = _compute_carbon_analytics(rows, range_key)
+    s = result["summary"]
+
+    buf = io.StringIO()
+    buf.write("\ufeff")  # Excel Türkçe karakter uyumu (UTF-8 BOM)
+    writer = csv.writer(buf, delimiter=";")
+    writer.writerow(["TwinSense - Kampus Enerji Dijital Ikizi Karbon Ayak Izi Raporu"])
+    writer.writerow(["Referans Sinif", "LAB 1 (oda_06)", "Donem", range_key, "Ornek Sayisi", result["sample_count"]])
+    writer.writerow([
+        "Toplam Enerji (Wh)", s["energy_wh"],
+        "Toplam Karbon (g CO2e)", s["total_co2_g"],
+        "Bos Sinif Israf Karbonu (g CO2e)", s["waste_co2_g"],
+        "Israf Orani (%)", s["waste_ratio_pct"],
+    ])
+    writer.writerow([])
+    writer.writerow([
+        "Tarih ve Saat",
+        "Akim (A)",
+        "Anlik Guc (W)",
+        "Sure (sn)",
+        "Kisi Varligi (PIR)",
+        "Kullanim Durumu",
+        "Enerji (Wh)",
+        "Karbon Salimi (g CO2e)",
+    ])
+    for sl in result["slices"]:
+        writer.writerow([
+            sl["timestamp"],
+            sl["current_a"],
+            sl["power_w"],
+            sl["duration_s"],
+            "Var (1)" if sl["motion"] else "Yok (0)",
+            sl["status"],
+            sl["energy_wh"],
+            sl["co2_g"],
+        ])
+
+    filename = f"twinsense_karbon_raporu_{range_key}.csv"
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
