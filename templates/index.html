@@ -3,16 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kampüs Enerji Dijital İkiz</title>
+<title>TwinSense • Kampüs Enerji Dijital İkizi Yönetim Paneli</title>
+<script>
+if (window.self !== window.top) {
+    window.top.location.replace(window.location.href);
+}
+</script>
 <style>
 :root {
-    --bg-main: #0f172a;
-    --bg-card: #1e293b;
-    --bg-sidebar: #111827;
+    --bg-main: #0b1120;
+    --bg-surface: #0f172a;
+    --bg-card: #162033;
+    --bg-sidebar: #090e1a;
+    --border: #1e293b;
+    --border-light: #334155;
     --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --cyan: #38bdf8;
     --text-main: #f8fafc;
     --text-muted: #94a3b8;
     --success: #22c55e;
+    --warning: #f59e0b;
     --danger: #ef4444;
 }
 
@@ -21,203 +32,938 @@
 body {
     background: var(--bg-main);
     color: var(--text-main);
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     display: flex;
-    min-height: 100vh;
+    height: 100vh;
+    overflow: hidden;
 }
 
-/* Yan Menü (Sidebar) */
+/* SOL YAN MENÜ (SIDEBAR) */
 .sidebar {
-    width: 240px;
+    width: 265px;
+    flex-shrink: 0;
     background: var(--bg-sidebar);
-    padding: 24px 16px;
+    border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    border-right: 1px solid #1e293b;
+    justify-content: space-between;
+    padding: 20px 14px;
+    z-index: 50;
+    transition: transform 0.25s ease;
 }
 
-.sidebar h2 {
-    font-size: 1.1rem;
-    color: var(--accent);
-    margin-bottom: 24px;
-    padding-left: 12px;
+.brand-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 10px 18px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+}
+
+.brand-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, var(--accent), var(--cyan));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    box-shadow: 0 6px 18px rgba(59, 130, 246, 0.35);
+    flex-shrink: 0;
+}
+
+.brand-title {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: 0.2px;
+}
+
+.brand-sub {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    margin-top: 2px;
+}
+
+.nav-section-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #64748b;
+    padding: 10px 12px 6px;
+}
+
+.nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 
 .nav-btn {
     background: transparent;
     color: var(--text-muted);
-    border: none;
-    padding: 12px 16px;
-    border-radius: 8px;
+    border: 1px solid transparent;
+    padding: 11px 13px;
+    border-radius: 10px;
     text-align: left;
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.18s ease;
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
+    gap: 10px;
     text-decoration: none;
 }
 
-.nav-btn:hover { background: #1e293b; color: var(--text-main); }
-.nav-btn.active { background: var(--accent); color: white; }
+.nav-btn-left {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
 
-/* Ana İçerik Alanı */
-.main-content {
-    flex: 1;
-    padding: 20px;
+.nav-btn:hover {
+    background: rgba(30, 41, 59, 0.65);
+    color: var(--text-main);
+}
+
+.nav-btn.active {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(56, 189, 248, 0.12));
+    border-color: rgba(56, 189, 248, 0.4);
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.4);
+}
+
+.nav-pill {
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--cyan);
+}
+
+/* Alt Yönetici Profil Kartı */
+.sidebar-footer {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
     display: flex;
     flex-direction: column;
+    gap: 10px;
+}
+
+.admin-profile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 11px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+}
+
+.admin-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #1d4ed8, #0284c7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 0.85rem;
+    color: #fff;
+    flex-shrink: 0;
+}
+
+.admin-meta {
+    min-width: 0;
+    flex: 1;
+}
+
+.admin-name {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #f1f5f9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-email {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.logout-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+    font-size: 0.83rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: all 0.18s;
+}
+
+.logout-btn:hover {
+    background: rgba(239, 68, 68, 0.24);
+    color: #ffffff;
+}
+
+/* ANA İÇERİK ALANI */
+.main-content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
 }
 
 .header-bar {
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 13px 22px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 16px;
-    gap: 12px;
+    gap: 14px;
     flex-wrap: wrap;
+}
+
+.header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.menu-toggle {
+    display: none;
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    color: var(--text-main);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.title-group h1 {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.title-group p {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    margin-top: 2px;
 }
 
 .header-right {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 10px;
+    flex-wrap: wrap;
 }
 
-.bridge-btn {
-    padding: 8px 16px;
+.quick-pills {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.q-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    color: #e2e8f0;
+}
+
+.q-pill.safe {
+    background: rgba(34, 197, 94, 0.14);
+    border-color: rgba(34, 197, 94, 0.4);
+    color: #86efac;
+}
+
+.q-pill.alarm {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: #ef4444;
+    color: #fecaca;
+    animation: pulse 0.9s infinite;
+}
+
+.toolbar-btn {
+    padding: 8px 14px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    font-weight: 700;
+    font-size: 0.82rem;
+    cursor: pointer;
+    color: #ffffff;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: opacity 0.18s, transform 0.15s;
+}
+
+.toolbar-btn:hover { opacity: 0.92; }
+.toolbar-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-standalone { background: #0284c7; border-color: rgba(56, 189, 248, 0.4); }
+.bridge-btn { background: #475569; }
+
+.sync-clock {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    padding-left: 4px;
+}
+
+/* SEKME GÖVDESİ */
+.workspace-body {
+    flex: 1;
+    padding: 16px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.tab-content {
+    display: none;
+    flex: 1;
+    min-height: 0;
+}
+
+.tab-content.active {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Iframe Sekmeleri (3D & ThingsBoard) */
+.frame-shell {
+    flex: 1;
+    width: 100%;
+    min-height: calc(100vh - 106px);
+    background: var(--bg-surface);
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--border-light);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.frame-shell iframe {
+    width: 100%;
+    height: 100%;
     border: none;
-    border-radius: 8px;
-    font-weight: 600;
+    display: block;
+}
+
+/* UZAKTAN KONTROL & CANLI TELEMETRİ SEKMESİ */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.kpi-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 13px;
+    padding: 16px 18px;
+}
+
+.kpi-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.kpi-value {
+    font-size: 1.45rem;
+    font-weight: 800;
+    margin-top: 6px;
+    color: #ffffff;
+}
+
+.kpi-foot {
+    font-size: 0.75rem;
+    color: #64748b;
+    margin-top: 4px;
+}
+
+.control-layout {
+    display: grid;
+    grid-template-columns: minmax(300px, 440px) 1fr;
+    gap: 18px;
+    align-items: start;
+}
+
+.panel-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    padding: 22px;
+}
+
+.panel-card h3 {
+    font-size: 1.05rem;
+    margin-bottom: 6px;
+}
+
+.panel-desc {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+    margin-bottom: 18px;
+}
+
+.btn-group {
+    display: flex;
+    gap: 12px;
+}
+
+.action-btn {
+    flex: 1;
+    padding: 13px 16px;
+    border-radius: 10px;
+    border: none;
+    font-weight: 700;
     font-size: 0.9rem;
     cursor: pointer;
-    background: #475569;
-    color: #ffffff;
-    transition: opacity 0.2s ease;
+    color: white;
+    transition: transform 0.14s, opacity 0.15s;
 }
 
-.bridge-btn:hover { opacity: 0.9; }
-.bridge-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-.tab-content { display: none; flex: 1; }
-.tab-content.active { display: flex; flex-direction: column; }
-
-/* ThingsBoard Frame Kutusu */
-.tb-container {
-    width: 100%;
-    height: calc(100vh - 90px);
-    background: var(--bg-card);
-    border-radius: 12px;
-    overflow: hidden;
-    border: 1px solid #334155;
-}
-
-.tb-container iframe { width: 100%; height: 100%; border: none; }
-
-/* Uzaktan Kontrol Alanı */
-.control-card {
-    background: var(--bg-card);
-    padding: 24px;
-    border-radius: 12px;
-    border: 1px solid #334155;
-    max-width: 400px;
-    text-align: center;
-}
-
-.btn-group { display: flex; gap: 12px; margin-top: 16px; }
-.action-btn {
-    flex: 1; padding: 12px; border-radius: 8px; border: none;
-    font-weight: bold; cursor: pointer; color: white;
-}
-.btn-on { background: var(--success); }
-.btn-off { background: var(--danger); }
+.action-btn:hover { opacity: 0.93; transform: translateY(-1px); }
+.btn-on { background: linear-gradient(135deg, #16a34a, #22c55e); box-shadow: 0 8px 20px rgba(34, 197, 94, 0.25); }
+.btn-off { background: linear-gradient(135deg, #dc2626, #ef4444); box-shadow: 0 8px 20px rgba(239, 68, 68, 0.25); }
 
 .status-badge {
-    margin-top: 16px; padding: 6px 12px; border-radius: 20px;
-    font-size: 0.85rem; background: #334155; display: inline-block;
+    margin-top: 16px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    display: inline-block;
 }
 
-/* Olaylar Kutusu */
-.events-box {
-    background: var(--bg-card); padding: 20px;
-    border-radius: 12px; border: 1px solid #334155;
+.info-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.info-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 0.84rem;
+}
+
+.info-row span { color: var(--text-muted); }
+.info-row strong { color: #e2e8f0; }
+
+/* SİSTEM OLAYLARI SEKMESİ */
+.section-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.filter-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.filter-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.filter-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+.events-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
 }
 
 .event-item {
-    padding: 12px; margin-bottom: 8px; background: #334155;
-    border-radius: 8px; border-left: 4px solid var(--accent);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+}
+
+.event-item.ev-danger { border-left-color: var(--danger); background: rgba(127, 29, 29, 0.16); }
+.event-item.ev-warn { border-left-color: var(--warning); }
+.event-item.ev-control { border-left-color: var(--cyan); }
+
+.event-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #f1f5f9;
+}
+
+.event-meta {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    margin-top: 3px;
+}
+
+.event-tag {
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    background: rgba(59, 130, 246, 0.16);
+    color: #93c5fd;
+    white-space: nowrap;
+}
+
+.event-item.ev-danger .event-tag { background: rgba(239, 68, 68, 0.22); color: #fecaca; }
+.event-item.ev-warn .event-tag { background: rgba(245, 158, 11, 0.2); color: #fde68a; }
+
+/* YÖNETİCİ HESAPLARI SEKMESİ */
+.admins-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 18px;
+    align-items: start;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+}
+
+.admin-table th {
+    text-align: left;
+    padding: 10px 12px;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    border-bottom: 1px solid var(--border-light);
+}
+
+.admin-table td {
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+}
+
+.role-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.15);
+    color: var(--cyan);
+}
+
+.role-badge.super {
+    background: rgba(34, 197, 94, 0.16);
+    color: #86efac;
+}
+
+.del-btn {
+    padding: 5px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.del-btn:hover { background: rgba(239, 68, 68, 0.28); color: #fff; }
+
+.form-field { margin-bottom: 13px; }
+.form-field label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #cbd5e1;
+    margin-bottom: 5px;
+}
+
+.form-field input, .form-field select {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-surface);
+    color: var(--text-main);
+    font-size: 0.88rem;
+    outline: none;
+}
+
+.form-field input:focus, .form-field select:focus {
+    border-color: var(--cyan);
+}
+
+.primary-btn {
+    width: 100%;
+    padding: 11px 16px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), #0284c7);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+.primary-btn:hover { opacity: 0.94; }
+
+.form-msg {
+    display: none;
+    padding: 10px 12px;
+    border-radius: 9px;
+    font-size: 0.81rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+.form-msg.show { display: block; }
+.form-msg.ok { background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+.form-msg.err { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; }
+
+.sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 40;
+}
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+@media (max-width: 960px) {
+    .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        transform: translateX(-100%);
+    }
+    .sidebar.open { transform: translateX(0); }
+    .sidebar-backdrop.open { display: block; }
+    .menu-toggle { display: inline-flex; }
+    .control-layout, .admins-grid { grid-template-columns: 1fr; }
+    .quick-pills { display: none; }
 }
 </style>
 </head>
 
 <body>
 
-<!-- SOL MENÜ -->
-<div class="sidebar">
-    <h2>🏫 Dijital İkiz</h2>
-    <button class="nav-btn active" data-tab="tb-dash" onclick="switchTab('tb-dash', this)">🛰️ ThingsBoard Pano</button>
-    <button class="nav-btn" data-tab="control-dash" onclick="switchTab('control-dash', this)">🕹️ Uzaktan Kontrol</button>
-    <button class="nav-btn" data-tab="events-dash" onclick="switchTab('events-dash', this)">📋 Sistem Olayları</button>
-    <button class="nav-btn" data-tab="twin3d-dash" onclick="switchTab('twin3d-dash', this)">🧊 3D Dijital İkiz</button>
-</div>
+<div id="sidebarBackdrop" class="sidebar-backdrop" onclick="closeMobileMenu()"></div>
+
+<!-- SOL YAN MENÜ -->
+<aside id="sidebar" class="sidebar">
+    <div>
+        <div class="brand-box">
+            <div class="brand-icon">🧊</div>
+            <div>
+                <div class="brand-title">TwinSense</div>
+                <div class="brand-sub">Kampüs Dijital İkizi</div>
+            </div>
+        </div>
+
+        <div class="nav-section-label">Görselleştirme &amp; İzleme</div>
+        <div class="nav-list">
+            <button class="nav-btn active" data-tab="twin3d-dash" onclick="switchTab('twin3d-dash', this)">
+                <span class="nav-btn-left"><span>🧊</span><span>3D Dijital İkiz</span></span>
+                <span class="nav-pill">CANLI</span>
+            </button>
+            <button class="nav-btn" data-tab="tb-dash" onclick="switchTab('tb-dash', this)">
+                <span class="nav-btn-left"><span>🛰️</span><span>ThingsBoard Pano</span></span>
+            </button>
+        </div>
+
+        {% set is_super = (current_user and current_user.role == 'super_admin') %}
+        <div class="nav-section-label">Operasyon &amp; Yönetim</div>
+        <div class="nav-list">
+            <button class="nav-btn" data-tab="control-dash" onclick="switchTab('control-dash', this)">
+                <span class="nav-btn-left"><span>🕹️</span><span>Uzaktan Kontrol</span></span>
+            </button>
+            <button class="nav-btn" data-tab="events-dash" onclick="switchTab('events-dash', this)">
+                <span class="nav-btn-left"><span>📋</span><span>Sistem Olayları</span></span>
+            </button>
+            {% if is_super %}
+            <button class="nav-btn" data-tab="admins-dash" onclick="switchTab('admins-dash', this)">
+                <span class="nav-btn-left"><span>👥</span><span>Yönetici Hesapları</span></span>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="sidebar-footer">
+        {% set u_name = (current_user.full_name if current_user and current_user.full_name else 'Yönetici') %}
+        {% set u_email = (current_user.email if current_user and current_user.email else 'admin@twinsense') %}
+        <div class="admin-profile">
+            <div class="admin-avatar">{{ u_name[:2] | upper }}</div>
+            <div class="admin-meta">
+                <div class="admin-name" title="{{ u_name }}">{{ u_name }}</div>
+                <div class="admin-email" title="{{ u_email }}">{{ 'Ana Yönetici' if is_super else 'Yönetici' }} • {{ u_email }}</div>
+            </div>
+        </div>
+        <a href="/logout" class="logout-btn">🚪 Oturumu Kapat</a>
+    </div>
+</aside>
 
 <!-- ANA İÇERİK -->
 <div class="main-content">
 
-    <div class="header-bar">
-        <h1 id="page-title">ThingsBoard Canlı Panosu</h1>
-        <div class="header-right">
-            <a id="open3dStandaloneBtn" href="/3d" target="_blank" class="bridge-btn" style="display:none; text-decoration:none; background:#0284c7;">
-                ↗ Tam Sayfada Aç
-            </a>
-            <button id="bridgeToggleBtn" class="bridge-btn" onclick="toggleBridge()">
-                ⏳ Durum kontrol ediliyor...
-            </button>
-            <div style="color: var(--text-muted); font-size: 0.85rem;">Son Güncelleme: <span id="time">-</span></div>
-        </div>
-    </div>
-
-    <!-- TAB 1: THINGSBOARD IFRAME (ANA EKRAN) -->
-    <div id="tb-dash" class="tab-content active">
-        <div class="tb-container">
-            <iframe src="https://eu.thingsboard.cloud/dashboard/78dfd7d0-fbc9-11f1-a296-933b29e09ca6?publicId=9411edf0-fbc8-11f1-a296-933b29e09ca6"></iframe>
-        </div>
-    </div>
-
-    <!-- TAB 2: UZAKTAN KONTROL -->
-    <div id="control-dash" class="tab-content">
-        <div class="control-card">
-            <h3>💡 Aydınlatma Kontrolü</h3>
-            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 8px;">MQTT Üzerinden Işığa Komut Gönderin</p>
-            <div class="btn-group">
-                <button class="action-btn btn-on" onclick="sendControl('on')">Işığı Aç</button>
-                <button class="action-btn btn-off" onclick="sendControl('off')">Işığı Kapat</button>
+    <header class="header-bar">
+        <div class="header-left">
+            <button class="menu-toggle" onclick="toggleMobileMenu()">☰</button>
+            <div class="title-group">
+                <h1 id="page-title">3D Kampüs Dijital İkizi</h1>
+                <p id="page-subtitle">4. Kat 33 oda canlı sensör simülasyonu ve etkileşimli bina görünümü</p>
             </div>
-            <div id="light-status" class="status-badge">Durum: Hazır</div>
         </div>
-    </div>
 
-    <!-- TAB 3: SİSTEM OLAYLARI -->
-    <div id="events-dash" class="tab-content">
-        <div class="events-box">
-            <h3 style="margin-bottom: 16px;">📋 Son Olay Kayıtları</h3>
-            <div id="events"></div>
+        <div class="header-right">
+            <a id="open3dStandaloneBtn" href="/3d" class="toolbar-btn btn-standalone">
+                ↗ Tam Ekran 3D
+            </a>
+
+            <button id="bridgeToggleBtn" class="toolbar-btn bridge-btn" onclick="toggleBridge()">
+                ⏳ Köprü kontrol ediliyor...
+            </button>
+
+            <div class="sync-clock">Son Güncelleme: <span id="time">-</span></div>
         </div>
-    </div>
+    </header>
 
-    <!-- TAB 4: 3D DİJİTAL İKİZ -->
-    <div id="twin3d-dash" class="tab-content">
-        <div class="tb-container">
-            <iframe id="twin3d-frame" data-src="/3d?embed=1" allowfullscreen></iframe>
-        </div>
-    </div>
+    <main class="workspace-body">
 
+        <!-- TAB 1 (İLK AÇILIŞ EKRANI): 3D DİJİTAL İKİZ -->
+        <section id="twin3d-dash" class="tab-content active">
+            <div class="frame-shell">
+                <iframe id="twin3d-frame" data-src="/3d?embed=1" allowfullscreen></iframe>
+            </div>
+        </section>
+
+        <!-- TAB 2: THINGSBOARD CANLI PANOSU -->
+        <section id="tb-dash" class="tab-content">
+            <div class="frame-shell">
+                <iframe id="tb-frame" data-src="https://eu.thingsboard.cloud/dashboard/78dfd7d0-fbc9-11f1-a296-933b29e09ca6?publicId=9411edf0-fbc8-11f1-a296-933b29e09ca6"></iframe>
+            </div>
+        </section>
+
+        <!-- TAB 3: UZAKTAN CİHAZ KONTROLÜ -->
+        <section id="control-dash" class="tab-content">
+            <div class="control-layout">
+                <div class="panel-card">
+                    <h3>💡 LAB 1 Aydınlatma Röle Kontrolü</h3>
+                    <p class="panel-desc">
+                        HiveMQ MQTT protokolü üzerinden sınıftaki ESP32 röle/aydınlatma hattına gerçek zamanlı açma ve kapatma komutu gönderin.
+                    </p>
+                    <div class="btn-group">
+                        <button class="action-btn btn-on" onclick="sendControl('on')">💡 Işığı Aç</button>
+                        <button class="action-btn btn-off" onclick="sendControl('off')">🌑 Işığı Kapat</button>
+                    </div>
+                    <div id="light-status" class="status-badge">Durum: Komut Bekleniyor</div>
+                </div>
+
+                <div class="panel-card">
+                    <h3>🖧 Haberleşme &amp; Bulut Durumu</h3>
+                    <p class="panel-desc">
+                        Aktif donanım ve bulut katmanı bağlantı parametreleri:
+                    </p>
+                    <div class="info-list">
+                        <div class="info-row"><span>Hedef Sınıf / Oda Eşleşmesi</span><strong>LAB 1 → oda_06 (4. Kat)</strong></div>
+                        <div class="info-row"><span>MQTT Kontrol Kanalı</span><strong>dijitalikiz/lab1/led</strong></div>
+                        <div class="info-row"><span>Veritabanı &amp; Telemetri</span><strong>Supabase PostgreSQL</strong></div>
+                        <div class="info-row"><span>ThingsBoard Köprü Modu</span><strong id="info-bridge-state">Kontrol ediliyor...</strong></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: SİSTEM OLAY GÜNLÜĞÜ -->
+        <section id="events-dash" class="tab-content">
+            <div class="panel-card">
+                <div class="section-toolbar">
+                    <div>
+                        <h3>📋 Sistem Olay Günlüğü</h3>
+                        <p class="panel-desc" style="margin-bottom:0;">Sensör anomalileri, açık kalan ışık uyarıları ve yönetici kontrol kayıtları</p>
+                    </div>
+                    <div class="filter-pills">
+                        <button class="filter-btn active" onclick="setEventFilter('all', this)">Tümü</button>
+                        <button class="filter-btn" onclick="setEventFilter('security', this)">🚨 Gaz &amp; Alev</button>
+                        <button class="filter-btn" onclick="setEventFilter('energy', this)">💡 Aydınlatma &amp; Kontrol</button>
+                    </div>
+                </div>
+                <div id="events" class="events-list">
+                    <div style="color:var(--text-muted); font-size:0.88rem;">Kayıtlar yükleniyor...</div>
+                </div>
+            </div>
+        </section>
+
+        {% if is_super %}
+        <!-- TAB 5: YÖNETİCİ HESAPLARI (YALNIZCA ANA YÖNETİCİ) -->
+        <section id="admins-dash" class="tab-content">
+            <div class="admins-grid">
+                <div class="panel-card">
+                    <h3>👥 Kayıtlı Yönetici Hesapları</h3>
+                    <p class="panel-desc">
+                        Sisteme giriş ve cihaz kontrol yetkisi bulunan aktif yöneticiler.
+                    </p>
+                    <div style="overflow-x:auto;">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Ad Soyad</th>
+                                    <th>E-posta</th>
+                                    <th>Yetki</th>
+                                    <th>İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminsTableBody">
+                                <tr><td colspan="4" style="color:var(--text-muted);">Yükleniyor...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="panel-card">
+                    <h3>➕ Yeni Yönetici Hesabı Ekle</h3>
+                    <p class="panel-desc">
+                        Dışarıdan açık kayıt kapalıdır. Yalnızca Ana Yönetici olarak ekip arkadaşlarınıza veya danışmanlarınıza hesap oluşturabilirsiniz.
+                    </p>
+
+                    <div id="adminFormMsg" class="form-msg"></div>
+
+                    <form id="createAdminForm" autocomplete="off">
+                        <div class="form-field">
+                            <label for="newAdminName">Ad Soyad</label>
+                            <input id="newAdminName" type="text" placeholder="Örn: Alperen Akyıldız" required minlength="2">
+                        </div>
+                        <div class="form-field">
+                            <label for="newAdminEmail">E-posta Adresi</label>
+                            <input id="newAdminEmail" type="email" placeholder="alperen@kampus.edu.tr" required>
+                        </div>
+                        <div class="form-field">
+                            <label for="newAdminPassword">Geçici / Başlangıç Şifresi</label>
+                            <input id="newAdminPassword" type="password" placeholder="En az 6 karakter" required minlength="6">
+                        </div>
+                        <div class="form-field">
+                            <label for="newAdminRole">Yetki Seviyesi</label>
+                            <select id="newAdminRole">
+                                <option value="admin">Yönetici (Admin)</option>
+                                <option value="super_admin">Ana Yönetici (Super Admin)</option>
+                            </select>
+                        </div>
+                        <button id="createAdminBtn" type="submit" class="primary-btn">➕ Yönetici Hesabını Oluştur</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+    </main>
 </div>
 
 <script>
+const TAB_META = {
+    'twin3d-dash': {
+        title: '3D Kampüs Dijital İkizi',
+        subtitle: '4. Kat 33 oda canlı sensör simülasyonu ve etkileşimli bina görünümü'
+    },
+    'tb-dash': {
+        title: 'ThingsBoard Canlı Panosu',
+        subtitle: 'ThingsBoard Cloud EU telemetri göstergeleri ve geçmiş eğilim grafikleri'
+    },
+    'control-dash': {
+        title: 'Uzaktan Cihaz Kontrolü',
+        subtitle: 'MQTT protokolü üzerinden gerçek zamanlı sınıf aydınlatma ve röle kontrolü'
+    },
+    'events-dash': {
+        title: 'Sistem Olay Günlüğü',
+        subtitle: 'Güvenlik alarmları, enerji tasarruf bildirimleri ve uzaktan müdahale kayıtları'
+    },
+    'admins-dash': {
+        title: 'Yönetici Hesap Yönetimi',
+        subtitle: 'Yetkili kullanıcı listesi ve yeni yönetici hesabı tanımlama ekranı'
+    }
+};
+
+function toggleMobileMenu() {
+    document.getElementById('sidebar').classList.toggle('open');
+    document.getElementById('sidebarBackdrop').classList.toggle('open');
+}
+
+function closeMobileMenu() {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebarBackdrop').classList.remove('open');
+}
+
+function ensureFrameLoaded(frameId) {
+    const frame = document.getElementById(frameId);
+    if (frame && !frame.getAttribute('src') && frame.dataset.src) {
+        frame.setAttribute('src', frame.dataset.src);
+    }
+}
+
 function switchTab(tabId, btnEl) {
     const targetTab = document.getElementById(tabId);
     if (!targetTab) return;
@@ -229,129 +975,313 @@ function switchTab(tabId, btnEl) {
     const activeBtn = btnEl || document.querySelector(`.nav-btn[data-tab="${tabId}"]`);
     if (activeBtn) activeBtn.classList.add('active');
 
-    const titles = {
-        'tb-dash': 'ThingsBoard Canlı Panosu',
-        'control-dash': 'Uzaktan Cihaz Kontrolü',
-        'events-dash': 'Sistem Olay Günlüğü',
-        'twin3d-dash': '3D Kampüs Dijital İkizi'
-    };
-    document.getElementById('page-title').innerText = titles[tabId] || 'Dijital İkiz';
+    const meta = TAB_META[tabId] || { title: 'TwinSense Dijital İkiz', subtitle: '' };
+    document.getElementById('page-title').innerText = meta.title;
+    document.getElementById('page-subtitle').innerText = meta.subtitle;
 
     const open3dBtn = document.getElementById('open3dStandaloneBtn');
-    if (open3dBtn) open3dBtn.style.display = tabId === 'twin3d-dash' ? 'inline-block' : 'none';
+    if (open3dBtn) open3dBtn.style.display = tabId === 'twin3d-dash' ? 'inline-flex' : 'none';
 
-    if (tabId === 'twin3d-dash') {
-        const frame = document.getElementById('twin3d-frame');
-        if (frame && !frame.getAttribute('src')) {
-            frame.setAttribute('src', frame.dataset.src);
-        }
+    if (tabId === 'twin3d-dash') ensureFrameLoaded('twin3d-frame');
+    if (tabId === 'tb-dash') ensureFrameLoaded('tb-frame');
+    if (tabId === 'admins-dash') loadAdmins();
+
+    if (window.location.hash !== '#' + tabId) {
+        history.replaceState(null, '', '#' + tabId);
     }
+    closeMobileMenu();
 }
 
-const initialHashTab = window.location.hash.replace('#', '');
-if (initialHashTab) {
-    switchTab(initialHashTab);
+// Giriş sonrası varsayılan sekme: 3D Dijital İkiz (twin3d-dash)
+const hashTab = window.location.hash.replace('#', '');
+const initialTab = (TAB_META[hashTab] && document.getElementById(hashTab)) ? hashTab : 'twin3d-dash';
+switchTab(initialTab);
+
+// 3D öncelikli açıldıktan kısa süre sonra ThingsBoard'u arka planda hazırla
+setTimeout(() => ensureFrameLoaded('tb-frame'), 2200);
+
+async function apiFetch(url, options = {}) {
+    const res = await fetch(url, options);
+    if (res.status === 401) {
+        window.location.href = '/login';
+        throw new Error('Oturum süresi doldu');
+    }
+    return res;
 }
 
-// UZAKTAN IŞIK KONTROLÜ (app.py /api/light/on - off)
+// UZAKTAN IŞIK KONTROLÜ
 async function sendControl(action) {
     const statusElem = document.getElementById('light-status');
-    statusElem.innerText = "Gönderiliyor...";
-    statusElem.style.color = "#f59e0b";
+    statusElem.innerText = '⏳ MQTT komutu gönderiliyor...';
+    statusElem.style.color = '#f59e0b';
 
     try {
-        let res = await fetch(`/api/light/${action}`, { method: 'POST' });
-        let result = await res.json();
+        const res = await apiFetch(`/api/light/${action}`, { method: 'POST' });
+        const result = await res.json();
 
-        if (res.ok && result.status === "ok") {
-            let isOn = action === 'on';
-            statusElem.innerText = `Komut Gönderildi: ${isOn ? 'AÇIK' : 'KAPALI'}`;
-            statusElem.style.color = isOn ? "#22c55e" : "#ef4444";
+        if (res.ok && result.status === 'ok') {
+            const isOn = action === 'on';
+            statusElem.innerText = `✅ Komut İletildi: Aydınlatma ${isOn ? 'AÇIK' : 'KAPALI'}`;
+            statusElem.style.color = isOn ? '#4ade80' : '#f87171';
+            loadEvents();
         } else {
-            statusElem.innerText = "Hata oluştu!";
-            statusElem.style.color = "#ef4444";
+            statusElem.innerText = '❌ Komut gönderilirken hata oluştu!';
+            statusElem.style.color = '#ef4444';
         }
     } catch (e) {
-        console.error("Kontrol hatası:", e);
-        statusElem.innerText = "Sunucuya ulaşılamadı!";
-        statusElem.style.color = "#ef4444";
+        console.error('Kontrol hatası:', e);
+        statusElem.innerText = '❌ Sunucuya ulaşılamadı!';
+        statusElem.style.color = '#ef4444';
     }
 }
 
-// VERİ AKIŞI (BRIDGE) BAŞLAT / DURDUR KONTROLÜ
+// VERİ AKIŞI (BRIDGE) BAŞLAT / DURDUR KONTROLÜ (Çift Kota Koruması)
 let bridgeActive = false;
 
 function renderBridgeButton() {
-    const btn = document.getElementById("bridgeToggleBtn");
+    const btn = document.getElementById('bridgeToggleBtn');
+    const infoState = document.getElementById('info-bridge-state');
     if (!btn) return;
     if (bridgeActive) {
-        btn.textContent = "⏹ Veri Akışını Durdur";
-        btn.style.background = "#dc2626";
+        btn.textContent = '⏹ Veri Akışını Durdur';
+        btn.style.background = '#dc2626';
+        if (infoState) {
+            infoState.textContent = 'Aktif (Yeni satır geldikçe gönderiyor)';
+            infoState.style.color = '#4ade80';
+        }
     } else {
-        btn.textContent = "▶ Veri Akışını Başlat";
-        btn.style.background = "#16a34a";
+        btn.textContent = '▶ Veri Akışını Başlat';
+        btn.style.background = '#16a34a';
+        if (infoState) {
+            infoState.textContent = 'Duraklatıldı (Kota Korumada)';
+            infoState.style.color = '#fbbf24';
+        }
     }
     btn.disabled = false;
 }
 
 async function loadBridgeStatus() {
-    const btn = document.getElementById("bridgeToggleBtn");
+    const btn = document.getElementById('bridgeToggleBtn');
     try {
-        const res = await fetch("/api/bridge/status?t=" + Date.now());
-        if (!res.ok) throw new Error("Durum alınamadı");
+        const res = await apiFetch('/api/bridge/status?t=' + Date.now());
+        if (!res.ok) throw new Error('Durum alınamadı');
         const data = await res.json();
         bridgeActive = Boolean(data.active);
         renderBridgeButton();
     } catch (err) {
-        console.error("Bridge durum hatası:", err);
+        console.error('Bridge durum hatası:', err);
         if (btn) {
-            btn.textContent = "⚠️ Durum Alınamadı";
-            btn.style.background = "#475569";
+            btn.textContent = '⚠️ Köprü Durumu Alınamadı';
+            btn.style.background = '#475569';
             btn.disabled = false;
         }
     }
 }
 
 async function toggleBridge() {
-    const btn = document.getElementById("bridgeToggleBtn");
+    const btn = document.getElementById('bridgeToggleBtn');
     btn.disabled = true;
-    btn.textContent = "⏳ Güncelleniyor...";
+    btn.textContent = '⏳ Güncelleniyor...';
     try {
-        const res = await fetch("/api/bridge/toggle", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
+        const res = await apiFetch('/api/bridge/toggle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ active: !bridgeActive })
         });
         const data = await res.json();
         if (res.ok && data.ok) {
             bridgeActive = Boolean(data.active);
-        } else {
-            console.error("Bridge toggle yanıt hatası:", data);
         }
     } catch (err) {
-        console.error("Bridge değiştirme hatası:", err);
+        console.error('Bridge değiştirme hatası:', err);
     }
     renderBridgeButton();
 }
 
 // SİSTEM OLAYLARI
-async function loadEvents(){
-    try {
-        let res = await fetch('/api/events?t=' + Date.now());
-        let rows = await res.json();
+let cachedEvents = [];
+let eventFilter = 'all';
 
-        let html = "";
-        rows.slice(0, 10).forEach(event => {
-            html += `
-            <div class="event-item">
-                <b>${event.message}</b><br>
-                <small style="color:#94a3b8">${event.created_at}</small>
-            </div>`;
-        });
-        document.getElementById("events").innerHTML = html;
-        document.getElementById("time").innerText = new Date().toLocaleString("tr-TR");
+function setEventFilter(filter, btn) {
+    eventFilter = filter;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    renderEvents();
+}
+
+function formatTrDate(raw) {
+    if (!raw) return '-';
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? raw : d.toLocaleString('tr-TR');
+}
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str ?? '';
+    return div.innerHTML;
+}
+
+function renderEvents() {
+    const container = document.getElementById('events');
+    const filtered = cachedEvents.filter(ev => {
+        const t = (ev.type || '').toLowerCase();
+        if (eventFilter === 'security') return t === 'gas' || t === 'flame';
+        if (eventFilter === 'energy') return t === 'light' || t === 'control';
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        container.innerHTML = '<div style="color:var(--text-muted); font-size:0.88rem; padding:12px 0;">Bu filtrede henüz olay kaydı bulunmuyor.</div>';
+        return;
+    }
+
+    container.innerHTML = filtered.slice(0, 20).map(ev => {
+        const t = (ev.type || 'sistem').toLowerCase();
+        let cls = '';
+        let badge = 'SİSTEM';
+        if (t === 'gas' || t === 'flame') {
+            cls = 'ev-danger';
+            badge = t === 'flame' ? '🔥 ALEV' : '🚨 GAZ';
+        } else if (t === 'light') {
+            cls = 'ev-warn';
+            badge = '💡 TASARRUF';
+        } else if (t === 'control') {
+            cls = 'ev-control';
+            badge = '🕹️ KONTROL';
+        }
+        const valTxt = ev.sensor_value !== null && ev.sensor_value !== undefined ? ` • Değer: ${escapeHtml(String(ev.sensor_value))}` : '';
+        return `
+            <div class="event-item ${cls}">
+                <div>
+                    <div class="event-title">${escapeHtml(ev.message || 'Sistem olayı')}</div>
+                    <div class="event-meta">${escapeHtml(formatTrDate(ev.created_at))}${valTxt}</div>
+                </div>
+                <span class="event-tag">${badge}</span>
+            </div>
+        `;
+    }).join('');
+}
+
+async function loadEvents() {
+    try {
+        const res = await apiFetch('/api/events?t=' + Date.now());
+        const rows = await res.json();
+        if (Array.isArray(rows)) {
+            cachedEvents = rows;
+            renderEvents();
+        }
+        document.getElementById('time').innerText = new Date().toLocaleTimeString('tr-TR');
     } catch (e) {
-        console.error("Events fetch hatası:", e);
+        console.error('Events fetch hatası:', e);
+    }
+}
+
+// YÖNETİCİ HESAPLARI YÖNETİMİ
+async function loadAdmins() {
+    const tbody = document.getElementById('adminsTableBody');
+    try {
+        const res = await apiFetch('/api/admins?t=' + Date.now());
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            tbody.innerHTML = `<tr><td colspan="4" style="color:#fca5a5;">${escapeHtml(data.error || 'Yönetici listesi alınamadı.')}</td></tr>`;
+            return;
+        }
+        const admins = data.admins || [];
+        const currentId = data.current_id;
+        const currentRole = data.current_role || 'admin';
+
+        // Normal admin yeni bir Super Admin oluşturamasın (yetki yükseltme koruması)
+        const superOpt = document.querySelector('#newAdminRole option[value="super_admin"]');
+        if (superOpt) {
+            superOpt.disabled = currentRole !== 'super_admin';
+            superOpt.hidden = currentRole !== 'super_admin';
+            if (currentRole !== 'super_admin') {
+                document.getElementById('newAdminRole').value = 'admin';
+            }
+        }
+
+        tbody.innerHTML = admins.map(a => {
+            const isSelf = a.id === currentId;
+            const isSuper = a.role === 'super_admin';
+            const canDelete = !isSelf && (!isSuper || currentRole === 'super_admin');
+
+            let actionHtml = '';
+            if (isSelf) {
+                actionHtml = '<span style="color:#64748b; font-size:0.76rem;">Aktif Oturum</span>';
+            } else if (!canDelete) {
+                actionHtml = '<span style="color:#94a3b8; font-size:0.76rem;" title="Ana Yöneticiyi yalnızca başka bir Ana Yönetici silebilir">🔒 Korumalı</span>';
+            } else {
+                actionHtml = `<button class="del-btn" onclick="removeAdmin(${a.id}, '${escapeHtml(a.full_name).replace(/'/g, "\\'")}')">Sil</button>`;
+            }
+
+            return `
+                <tr>
+                    <td>
+                        <strong>${escapeHtml(a.full_name)}</strong>
+                        ${isSelf ? '<span style="color:#38bdf8; font-size:0.74rem; margin-left:5px;">(Siz)</span>' : ''}
+                    </td>
+                    <td style="color:var(--text-muted);">${escapeHtml(a.email)}</td>
+                    <td><span class="role-badge ${isSuper ? 'super' : ''}">${isSuper ? 'Ana Yönetici' : 'Yönetici'}</span></td>
+                    <td>${actionHtml}</td>
+                </tr>
+            `;
+        }).join('');
+    } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:#fca5a5;">Sunucu bağlantı hatası.</td></tr>';
+    }
+}
+
+function showAdminFormMsg(msg, isOk) {
+    const el = document.getElementById('adminFormMsg');
+    el.className = `form-msg show ${isOk ? 'ok' : 'err'}`;
+    el.textContent = msg;
+}
+
+const createAdminForm = document.getElementById('createAdminForm');
+if (createAdminForm) createAdminForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('createAdminBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Ekleniyor...';
+
+    try {
+        const res = await apiFetch('/api/admins', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                full_name: document.getElementById('newAdminName').value.trim(),
+                email: document.getElementById('newAdminEmail').value.trim(),
+                password: document.getElementById('newAdminPassword').value,
+                role: document.getElementById('newAdminRole').value
+            })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            showAdminFormMsg('✅ Yeni yönetici hesabı başarıyla oluşturuldu.', true);
+            document.getElementById('createAdminForm').reset();
+            loadAdmins();
+        } else {
+            showAdminFormMsg(data.error || 'Hesap oluşturulamadı.', false);
+        }
+    } catch (err) {
+        showAdminFormMsg('Sunucu bağlantı hatası.', false);
+    }
+    btn.disabled = false;
+    btn.textContent = '➕ Yönetici Hesabını Oluştur';
+});
+
+async function removeAdmin(id, name) {
+    if (!confirm(`"${name}" adlı yönetici hesabını silmek istediğinize emin misiniz?`)) return;
+    try {
+        const res = await apiFetch(`/api/admins/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            loadAdmins();
+        } else {
+            alert(data.error || 'Silme işlemi başarısız oldu.');
+        }
+    } catch (err) {
+        alert('Sunucu bağlantı hatası.');
     }
 }
 

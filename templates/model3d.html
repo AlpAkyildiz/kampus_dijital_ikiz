@@ -379,14 +379,22 @@
 </head>
 <body class="stage-full {{ 'embedded' if embed else '' }}">
 
-  <!-- Standalone /3d Sol Menü (embed=1 iken gizlenir) -->
-  <div class="app-sidebar">
-    <h2>🏫 Dijital İkiz</h2>
-    <a class="app-nav-btn" href="/">🛰️ ThingsBoard Pano</a>
-    <a class="app-nav-btn" href="/#control-dash">🕹️ Uzaktan Kontrol</a>
-    <a class="app-nav-btn" href="/#events-dash">📋 Sistem Olayları</a>
-    <a class="app-nav-btn active" href="/3d">🧊 3D Dijital İkiz</a>
+  {% if not embed %}
+  <!-- Standalone /3d Sol Menü (embed=1 iken hiç render edilmez) -->
+  <div class="app-sidebar" style="justify-content: space-between;">
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <h2>🧊 TwinSense</h2>
+      <a class="app-nav-btn active" href="/3d" target="_top">🧊 3D Dijital İkiz</a>
+      <a class="app-nav-btn" href="/#tb-dash" target="_top">🛰️ ThingsBoard Pano</a>
+      <a class="app-nav-btn" href="/#control-dash" target="_top">🕹️ Uzaktan Kontrol</a>
+      <a class="app-nav-btn" href="/#events-dash" target="_top">📋 Sistem Olayları</a>
+      {% if current_user and current_user.role == 'super_admin' %}
+      <a class="app-nav-btn" href="/#admins-dash" target="_top">👥 Yönetici Hesapları</a>
+      {% endif %}
+    </div>
+    <a class="app-nav-btn" href="/logout" target="_top" style="color:#fca5a5; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.12);">🚪 Oturumu Kapat</a>
   </div>
+  {% endif %}
 
   <div id="stage-wrap">
 
@@ -886,7 +894,8 @@
       stageMode = mode;
       const isF4 = mode === 'floor4';
 
-      document.body.className = isF4 ? 'stage-floor4' : 'stage-full';
+      document.body.classList.toggle('stage-floor4', isF4);
+      document.body.classList.toggle('stage-full', !isF4);
       document.getElementById('stage-full').className = 'pill-btn' + (!isF4 ? ' active' : '');
       document.getElementById('stage-floor4').className = 'pill-btn' + (isF4 ? ' active-holo' : '');
       document.getElementById('floor-hint').style.display = isF4 ? 'none' : 'block';
