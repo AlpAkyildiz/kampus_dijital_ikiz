@@ -112,43 +112,125 @@ def send_push(title, body):
     except Exception as e:
         print("❌ Token çekme hatası:", e)
 
+ROOM_ALIASES = {"lab1": "oda_06", "lab_1": "oda_06"}
+_room_cache = {}
+_room_cache_ts = 0.0
+
+
+def _normalize_room_code(raw_code):
+    code = str(raw_code or "oda_06").strip().lower()
+    return ROOM_ALIASES.get(code, code or "oda_06")
+
+
+def _get_room_id(room_code="oda_06"):
+    """Verilen oda kodunun rooms.id karşılığını önbellekli olarak döndürür (migration öncesi None)."""
+    global _room_cache_ts
+    sb_url, sb_headers = _sb_creds()
+    if not sb_url or not sb_headers.get("apikey"):
+        return None
+
+    code = _normalize_room_code(room_code)
+    now_ts = datetime.utcnow().timestamp()
+    if not _room_cache or (now_ts - _room_cache_ts) > 120:
+        try:
+            r = requests.get(
+                f"{sb_url}/rest/v1/rooms",
+                headers=sb_headers,
+                params={"select": "id,room_code,name"},
+                timeout=8,
+            )
+            if r.status_code == 200 and isinstance(r.json(), list):
+                _room_cache.clear()
+                for row in r.json():
+                    rc = str(row.get("room_code") or "").strip().lower()
+                    if rc:
+                        _room_cache[rc] = row
+                _room_cache_ts = now_ts
+        except Exception:
+            return None
+
+    rec = _room_cache.get(code)
+    return rec.get("id") if rec else None
+
+
+def _get_room_meta(room_code="oda_06"):
+    _get_room_id(room_code)
+    return _room_cache.get(_normalize_room_code(room_code))
+
+
 # 📲 TOKEN KAYDET
 @app.route("/api/token", methods=["POST"])
 def save_token():
-    data = request.json
+    data = request.get_json(silent=True) or {}
     token = data.get("token")
 
     if token:
-        requests.post(
+        payload = {"token": token}
+        admin_id = (session.get("admin_user") or {}).get("id")
+        if admin_id is not None:
+            payload["admin_id"] = admin_id
+
+        post_headers = {
+            **headers,
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates",
+        }
+        res = requests.post(
             f"{SUPABASE_URL}/rest/v1/fcm_tokens",
-            headers={
-                **headers,
-                "Content-Type": "application/json",
-                "Prefer": "resolution=merge-duplicates"
-            },
-            json={
-                "token": token
-            }
+            headers=post_headers,
+            json=payload,
+            timeout=10,
         )
+        # Migration öncesi admin_id sütunu yoksa geriye dönük güvenli kayıt
+        if res.status_code >= 400 and "admin_id" in payload:
+            requests.post(
+                f"{SUPABASE_URL}/rest/v1/fcm_tokens",
+                headers=post_headers,
+                json={"token": token},
+                timeout=10,
+            )
 
     return {"status": "ok"}
 
 
+def save_event(event_type, message, value=None, room_code="oda_06", admin_id=None):
+    base_payload = {
+        "type": event_type,
+        "message": message,
+        "sensor_value": value,
+    }
+    enriched_payload = dict(base_payload)
 
-def save_event(event_type, message, value=None):
-    requests.post(
+    room_id = _get_room_id(room_code)
+    if room_id is not None:
+        enriched_payload["room_id"] = room_id
+
+    if admin_id is None:
+        try:
+            admin_id = (session.get("admin_user") or {}).get("id")
+        except RuntimeError:
+            admin_id = None
+    if admin_id is not None:
+        enriched_payload["admin_id"] = admin_id
+
+    post_headers = {
+        **headers,
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+    res = requests.post(
         f"{SUPABASE_URL}/rest/v1/notification_logs",
-        headers={
-            **headers,
-            "Content-Type": "application/json",
-            "Prefer": "return=minimal"
-        },
-        json={
-            "type": event_type,
-            "message": message,
-            "sensor_value": value
-        }
+        headers=post_headers,
+        json=enriched_payload,
+        timeout=10,
     )
+    if res.status_code >= 400 and enriched_payload != base_payload:
+        requests.post(
+            f"{SUPABASE_URL}/rest/v1/notification_logs",
+            headers=post_headers,
+            json=base_payload,
+            timeout=10,
+        )
 
 
 
@@ -557,18 +639,30 @@ def add_glb_cache_headers(response):
         response.headers["Cache-Control"] = "public, max-age=86400"
     return response
 
-# 📡 CANLI DATA
+# 📡 CANLI DATA (Varsayılan: LAB 1 / oda_06 — ?room=oda_07 ile çoklu sınıf destekli)
 @app.route("/api/live")
 @login_required
 def live():
+    room_code = _normalize_room_code(request.args.get("room", "oda_06"))
+    params = {"select": "*", "order": "created_at.desc", "limit": "1"}
+    room_id = _get_room_id(room_code)
+    if room_id is not None:
+        params["room_id"] = f"eq.{room_id}"
+
     r = requests.get(
-        f"{SUPABASE_URL}/rest/v1/sensor_data?select=*&order=created_at.desc&limit=1",
-        headers=headers
+        f"{SUPABASE_URL}/rest/v1/sensor_data",
+        headers=headers,
+        params=params,
+        timeout=10,
     )
     print("🌐 LIVE ÇAĞRILDI", flush=True)
 
-
-    data = r.json()
+    data = r.json() if r.status_code == 200 else []
+    # Migration öncesi room_id sütunu yoksa filtresiz fallback
+    if r.status_code >= 400 and "room_id" in params:
+        params.pop("room_id", None)
+        r = requests.get(f"{SUPABASE_URL}/rest/v1/sensor_data", headers=headers, params=params, timeout=10)
+        data = r.json() if r.status_code == 200 else []
 
     if not data:
         return jsonify({})
@@ -584,13 +678,53 @@ def live():
 @app.route("/api/events")
 @login_required
 def events():
+    params = {"select": "*", "order": "created_at.desc", "limit": "30"}
+    room_param = request.args.get("room")
+    if room_param:
+        rid = _get_room_id(room_param)
+        if rid is not None:
+            params["room_id"] = f"eq.{rid}"
+
     r = requests.get(
-        f"{SUPABASE_URL}/rest/v1/notification_logs?select=*&order=created_at.desc&limit=30",
-        headers=headers
+        f"{SUPABASE_URL}/rest/v1/notification_logs",
+        headers=headers,
+        params=params,
+        timeout=10,
     )
+    return jsonify(r.json() if r.status_code == 200 else [])
 
-    return jsonify(r.json())
 
+def _publish_room_light(action, room_code="oda_06"):
+    code = _normalize_room_code(room_code)
+    cmd = "ON" if action == "on" else "OFF"
+    relay_topic = f"dijitalikiz/{code}/led"
+    publish.single(relay_topic, cmd, hostname=MQTT_BROKER)
+    # LAB 1 (oda_06) için eski ESP32 yazılımıyla geriye dönük uyumluluk
+    if code == "oda_06" and relay_topic != MQTT_TOPIC:
+        publish.single(MQTT_TOPIC, cmd, hostname=MQTT_BROKER)
+
+    # İlişkisel tablolardaki röle & aydınlatma cihaz durumunu senkronla (varsa)
+    room_id = _get_room_id(code)
+    if room_id is not None:
+        sb_url, sb_headers = _sb_creds()
+        patch_headers = {**sb_headers, "Content-Type": "application/json", "Prefer": "return=minimal"}
+        try:
+            requests.patch(
+                f"{sb_url}/rest/v1/sensor_nodes",
+                headers=patch_headers,
+                params={"room_id": f"eq.{room_id}"},
+                json={"relay_status": action},
+                timeout=6,
+            )
+            requests.patch(
+                f"{sb_url}/rest/v1/room_devices",
+                headers=patch_headers,
+                params={"room_id": f"eq.{room_id}", "device_category": "eq.lighting"},
+                json={"status": action},
+                timeout=6,
+            )
+        except Exception:
+            pass
 
 
 @app.route("/api/light/on", methods=["POST"])
@@ -598,22 +732,29 @@ def events():
 def light_on():
     global light_state
 
+    body = request.get_json(silent=True) or {}
+    room_code = _normalize_room_code(body.get("room_code") or "oda_06")
     light_state = True
 
-    publish.single(
-        MQTT_TOPIC,
-        "ON",
-        hostname=MQTT_BROKER
-    )
+    _publish_room_light("on", room_code)
     try:
-        actor = (session.get("admin_user") or {}).get("full_name", "Yönetici")
-        save_event("control", f"LAB 1 aydınlatması uzaktan AÇILDI ({actor})")
+        user = session.get("admin_user") or {}
+        actor = user.get("full_name", "Yönetici")
+        room_meta = _get_room_meta(room_code) or {}
+        room_label = room_meta.get("name") or room_code.upper()
+        save_event(
+            "control",
+            f"{room_label} aydınlatması uzaktan AÇILDI ({actor})",
+            room_code=room_code,
+            admin_id=user.get("id"),
+        )
     except Exception:
         pass
 
     return {
         "status": "ok",
-        "light": light_state
+        "room_code": room_code,
+        "light": light_state,
     }
 
 
@@ -622,23 +763,31 @@ def light_on():
 def light_off():
     global light_state
 
+    body = request.get_json(silent=True) or {}
+    room_code = _normalize_room_code(body.get("room_code") or "oda_06")
     light_state = False
 
-    publish.single(
-        MQTT_TOPIC,
-        "OFF",
-        hostname=MQTT_BROKER
-    )
+    _publish_room_light("off", room_code)
     try:
-        actor = (session.get("admin_user") or {}).get("full_name", "Yönetici")
-        save_event("control", f"LAB 1 aydınlatması uzaktan KAPATILDI ({actor})")
+        user = session.get("admin_user") or {}
+        actor = user.get("full_name", "Yönetici")
+        room_meta = _get_room_meta(room_code) or {}
+        room_label = room_meta.get("name") or room_code.upper()
+        save_event(
+            "control",
+            f"{room_label} aydınlatması uzaktan KAPATILDI ({actor})",
+            room_code=room_code,
+            admin_id=user.get("id"),
+        )
     except Exception:
         pass
 
     return {
         "status": "ok",
-        "light": light_state
+        "room_code": room_code,
+        "light": light_state,
     }
+
 
 @app.route("/api/light/status")
 @login_required
@@ -647,15 +796,105 @@ def light_status():
         "light": light_state
     }
 
-# 📊 GEÇMİŞ
+
+# 📊 GEÇMİŞ (Varsayılan: LAB 1 / oda_06)
 @app.route("/api/history")
 @login_required
 def history():
+    room_code = _normalize_room_code(request.args.get("room", "oda_06"))
+    params = {"select": "*", "order": "id.asc", "limit": "30"}
+    room_id = _get_room_id(room_code)
+    if room_id is not None:
+        params["room_id"] = f"eq.{room_id}"
+
     r = requests.get(
-        f"{SUPABASE_URL}/rest/v1/sensor_data?select=*&order=id.asc&limit=30",
-        headers=headers
+        f"{SUPABASE_URL}/rest/v1/sensor_data",
+        headers=headers,
+        params=params,
+        timeout=10,
     )
-    return jsonify(r.json())
+    if r.status_code >= 400 and "room_id" in params:
+        params.pop("room_id", None)
+        r = requests.get(f"{SUPABASE_URL}/rest/v1/sensor_data", headers=headers, params=params, timeout=10)
+    return jsonify(r.json() if r.status_code == 200 else [])
+
+
+# 🏫 4. KAT ODALARI, ESP32 DEVRELERİ VE CİHAZ ENERJİ TÜKETİMİ UÇ NOKTALARI
+@app.route("/api/rooms", methods=["GET"])
+@login_required
+def api_rooms():
+    sb_url, sb_headers = _sb_creds()
+    try:
+        res = requests.get(
+            f"{sb_url}/rest/v1/rooms",
+            headers=sb_headers,
+            params={
+                "select": "id,room_code,name,floor,room_type,rated_power_w,has_hardware,sensor_nodes(id,device_code,mqtt_topic,relay_topic,relay_status,is_online,last_seen_at),room_devices(id,device_name,device_category,rated_power_w,status,is_controllable)",
+                "order": "room_code.asc",
+            },
+            timeout=12,
+        )
+        if res.status_code != 200:
+            return jsonify({"ok": False, "error": "rooms tablosu henüz hazır değil.", "rooms": []}), 200
+        return jsonify({"ok": True, "rooms": res.json() or []})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/rooms/<room_code>/energy", methods=["GET"])
+@login_required
+def api_room_energy(room_code):
+    code = _normalize_room_code(room_code)
+    sb_url, sb_headers = _sb_creds()
+    try:
+        res = requests.get(
+            f"{sb_url}/rest/v1/rooms",
+            headers=sb_headers,
+            params={
+                "room_code": f"eq.{code}",
+                "select": "id,room_code,name,floor,room_type,has_hardware,room_devices(id,device_name,device_category,rated_power_w,status,device_energy_log(log_date,active_hours,energy_kwh,waste_kwh,co2_kg,is_simulated))",
+                "limit": "1",
+            },
+            timeout=12,
+        )
+        if res.status_code != 200 or not res.json():
+            return jsonify({"ok": False, "error": "Oda bulunamadı veya migration çalıştırılmadı."}), 404
+        room = res.json()[0]
+        devices = room.get("room_devices") or []
+        total_kwh = 0.0
+        total_waste_kwh = 0.0
+        total_co2_kg = 0.0
+        for d in devices:
+            logs = sorted(d.get("device_energy_log") or [], key=lambda x: x.get("log_date") or "")
+            d["device_energy_log"] = logs
+            d_kwh = sum(float(x.get("energy_kwh") or 0) for x in logs)
+            d_waste = sum(float(x.get("waste_kwh") or 0) for x in logs)
+            d_co2 = sum(float(x.get("co2_kg") or 0) for x in logs)
+            d["total_kwh"] = round(d_kwh, 3)
+            d["total_co2_kg"] = round(d_co2, 3)
+            total_kwh += d_kwh
+            total_waste_kwh += d_waste
+            total_co2_kg += d_co2
+
+        return jsonify({
+            "ok": True,
+            "room": {
+                "id": room.get("id"),
+                "room_code": room.get("room_code"),
+                "name": room.get("name"),
+                "floor": room.get("floor"),
+                "room_type": room.get("room_type"),
+                "has_hardware": room.get("has_hardware"),
+            },
+            "summary": {
+                "total_kwh": round(total_kwh, 3),
+                "total_waste_kwh": round(total_waste_kwh, 3),
+                "total_co2_kg": round(total_co2_kg, 3),
+            },
+            "devices": devices,
+        })
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
 
 @app.route("/manifest.json")
 def manifest():
@@ -698,12 +937,28 @@ def toggle_bridge():
             "Content-Type": "application/json",
             "Prefer": "return=representation"
         }
+        patch_body = {
+            "bridge_active": new_state,
+            "updated_at": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        admin_id = (session.get("admin_user") or {}).get("id")
+        if admin_id is not None:
+            patch_body["updated_by_admin_id"] = admin_id
+
         res = requests.patch(
             f"{sb_url}/rest/v1/system_settings?id=eq.1",
             headers=sb_headers,
-            json={"bridge_active": new_state},
+            json=patch_body,
             timeout=10
         )
+        # Migration öncesi yeni sütunlar yoksa geriye dönük güvenli güncelleme
+        if res.status_code >= 400:
+            res = requests.patch(
+                f"{sb_url}/rest/v1/system_settings?id=eq.1",
+                headers=sb_headers,
+                json={"bridge_active": new_state},
+                timeout=10
+            )
         if res.status_code in (200, 204):
             return jsonify({"ok": True, "active": new_state})
         return jsonify({"ok": False, "error": res.text}), res.status_code

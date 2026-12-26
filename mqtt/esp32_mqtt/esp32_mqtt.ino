@@ -24,6 +24,15 @@ const char* password = "Swedrf234";
 
 const char* mqtt_server = "broker.hivemq.com";
 
+// ============================================================================
+// ODA VE DEVRE KİMLİĞİ (Yeni bir sınıfa ESP32 eklerken SADECE bu 2 satırı değiştirin!)
+// ============================================================================
+const char* ROOM_CODE   = "oda_06";        // LAB 1 (örn. 2. devre: "oda_07")
+const char* DEVICE_CODE = "esp32_oda_06";  // Benzersiz devre kodu (örn. "esp32_oda_07")
+
+String mqttDataTopic = String("dijitalikiz/") + ROOM_CODE;
+String mqttLedTopic  = String("dijitalikiz/") + ROOM_CODE + "/led";
+
 WiFiClient espClient;
 PubSubClient client(espClient);
 
@@ -54,11 +63,17 @@ void reconnect() {
 
     Serial.println("MQTT bağlanıyor...");
 
-    if (client.connect("ESP32Client123")) {
+    if (client.connect(DEVICE_CODE)) {
 
-      Serial.println("✅ MQTT bağlandı");
+      Serial.print("✅ MQTT bağlandı (");
+      Serial.print(DEVICE_CODE);
+      Serial.println(")");
 
-      client.subscribe("dijitalikiz/lab1/led");
+      client.subscribe(mqttLedTopic.c_str());
+      // Geriye dönük uyumluluk: LAB 1 (oda_06) eski lab1/led topic'ini de dinlesin
+      if (strcmp(ROOM_CODE, "oda_06") == 0) {
+        client.subscribe("dijitalikiz/lab1/led");
+      }
 
     } else {
 
@@ -179,6 +194,8 @@ void loop() {
 
   String payload = "{";
 
+  payload += "\"room_code\":\"" + String(ROOM_CODE) + "\",";
+  payload += "\"device_code\":\"" + String(DEVICE_CODE) + "\",";
   payload += "\"temperature\":" + String(temp, 1) + ",";
   payload += "\"humidity\":" + String(hum, 1) + ",";
   payload += "\"gas\":" + String(gas) + ",";
@@ -195,8 +212,9 @@ void loop() {
 
   payload += "}";
 
-  if (client.publish("dijitalikiz/lab1", payload.c_str())) {
-    Serial.println("✅ GÖNDERİLDİ");
+  if (client.publish(mqttDataTopic.c_str(), payload.c_str())) {
+    Serial.print("✅ GÖNDERİLDİ -> ");
+    Serial.println(mqttDataTopic);
   } else {
     Serial.println("❌ GÖNDERİLEMEDİ");
   }

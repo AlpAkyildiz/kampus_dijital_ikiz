@@ -9,6 +9,7 @@ SUPABASE_URL = (os.getenv("SUPABASE_URL") or "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 THINGSBOARD_HOST = (os.getenv("THINGSBOARD_HOST") or "http://localhost:8080").rstrip("/")
 THINGSBOARD_ACCESS_TOKEN = os.getenv("THINGSBOARD_ACCESS_TOKEN")
+BRIDGE_ROOM_CODE = (os.getenv("BRIDGE_ROOM_CODE") or "oda_06").strip().lower()
 
 headers = {
     "apikey": SUPABASE_KEY,
@@ -17,6 +18,23 @@ headers = {
 
 last_sent_key = None
 was_paused = False
+bridge_room_id = None
+
+
+def resolve_bridge_room_id():
+    """Yeni ilişkisel şemada BRIDGE_ROOM_CODE (varsayılan oda_06 / LAB 1) için room_id çözer."""
+    try:
+        res = requests.get(
+            f"{SUPABASE_URL}/rest/v1/rooms",
+            headers=headers,
+            params={"room_code": f"eq.{BRIDGE_ROOM_CODE}", "select": "id", "limit": "1"},
+            timeout=8,
+        )
+        if res.status_code == 200 and res.json():
+            return res.json()[0].get("id")
+    except Exception:
+        pass
+    return None
 
 
 def is_bridge_active():
@@ -32,7 +50,10 @@ def is_bridge_active():
     return False
 
 
-print("🚀 Supabase -> ThingsBoard Köprüsü Başlatıldı!")
+print(f"🚀 Supabase -> ThingsBoard Köprüsü Başlatıldı! (Oda: {BRIDGE_ROOM_CODE})")
+bridge_room_id = resolve_bridge_room_id()
+if bridge_room_id is not None:
+    print(f"🧭 Hedef oda çözümlendi: {BRIDGE_ROOM_CODE} (room_id={bridge_room_id})")
 
 while True:
     try:
@@ -48,12 +69,28 @@ while True:
             print("▶️ Veri akışı site üzerinden başlatıldı!")
             was_paused = False
 
+        if bridge_room_id is None:
+            bridge_room_id = resolve_bridge_room_id()
+
         # 2. Koruma: En son satırı al, yalnızca yeni satırsa ThingsBoard'a gönder
+        query_params = {"select": "*", "order": "created_at.desc", "limit": "1"}
+        if bridge_room_id is not None:
+            query_params["room_id"] = f"eq.{bridge_room_id}"
+
         response = requests.get(
-            f"{SUPABASE_URL}/rest/v1/sensor_data?select=*&order=created_at.desc&limit=1",
+            f"{SUPABASE_URL}/rest/v1/sensor_data",
             headers=headers,
+            params=query_params,
             timeout=10
         )
+        if response.status_code >= 400 and "room_id" in query_params:
+            query_params.pop("room_id", None)
+            response = requests.get(
+                f"{SUPABASE_URL}/rest/v1/sensor_data",
+                headers=headers,
+                params=query_params,
+                timeout=10
+            )
 
         if response.status_code == 200:
             data = response.json()
