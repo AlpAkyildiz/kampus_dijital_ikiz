@@ -5,6 +5,7 @@ from functools import wraps
 from werkzeug.security import check_password_hash, generate_password_hash
 import csv
 import io
+import math
 import os
 import re
 import mimetypes
@@ -901,15 +902,258 @@ def _compute_carbon_analytics(rows, range_key="7d"):
     }
 
 
+TR_DAYS_SHORT = ("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
+TR_DAYS_FULL = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+
+
+def _mock_slot_profile(slot_dt):
+    """LAB 1 (oda_06) için gerçekçi akademik ders programı ve boş sınıf israf profili üretir."""
+    wd = slot_dt.weekday()  # 0=Pzt .. 6=Paz
+    hm = slot_dt.hour + (0.5 if slot_dt.minute >= 30 else 0.0)
+    day_seed = slot_dt.year * 372 + slot_dt.month * 31 + slot_dt.day
+    wave = 0.5 + 0.5 * math.sin(day_seed * 1.17 + hm * 0.83)
+    day_var = 0.90 + 0.20 * (0.5 + 0.5 * math.cos(day_seed * 0.71))
+
+    current_a = 0.04
+    motion = False
+    light_on = False
+
+    if wd < 5:
+        # Hafta içi akademik ders ve laboratuvar profili
+        if 8.0 <= hm < 8.5:
+            # Ders öncesi erken açılan aydınlatma (sınıf henüz boş)
+            current_a = (1.55 + 0.16 * wave) * day_var
+            motion = False
+            light_on = True
+        elif 8.5 <= hm < 12.0:
+            # Sabah laboratuvar dersleri (teneffüs diliminde bazı günler boş sınıf israfı)
+            if hm == 10.5 and (day_seed % 2 == 0):
+                current_a = (1.62 + 0.14 * wave) * day_var
+                motion = False
+                light_on = True
+            else:
+                current_a = (2.05 + 0.38 * wave) * day_var
+                motion = True
+                light_on = True
+        elif 12.0 <= hm < 13.0:
+            # Öğle arası: açık unutulan aydınlatma ve ekranlar (israf)
+            if hm == 12.5 and (day_seed % 4 == 0):
+                current_a = 0.05
+                motion = False
+                light_on = False
+            else:
+                current_a = (1.58 + 0.22 * wave) * day_var
+                motion = False
+                light_on = True
+        elif 13.0 <= hm < 17.0:
+            # Öğleden sonra yoğun laboratuvar uygulaması
+            if hm == 15.0 and (day_seed % 3 == 0):
+                current_a = (1.60 + 0.15 * wave) * day_var
+                motion = False
+                light_on = True
+            else:
+                current_a = (2.14 + 0.42 * wave) * day_var
+                motion = True
+                light_on = True
+        elif 17.0 <= hm < 18.5:
+            # Mesai bitimi açık unutulan sınıf aydınlatması
+            extra_slot = (hm < 18.0) or (day_seed % 2 == 1)
+            if extra_slot:
+                current_a = (1.52 + 0.20 * wave) * day_var
+                motion = False
+                light_on = True
+        elif 18.5 <= hm < 19.5 and wd in (1, 3):
+            # Salı / Perşembe akşam proje çalışma grubu
+            current_a = (1.88 + 0.22 * wave) * day_var
+            motion = True
+            light_on = True
+    elif wd == 5:
+        # Cumartesi: kısa proje çalışması + çıkışta açık kalan ışık
+        if 10.5 <= hm < 13.5:
+            current_a = (1.82 + 0.25 * wave) * day_var
+            motion = True
+            light_on = True
+        elif 13.5 <= hm < 15.0:
+            current_a = (1.48 + 0.15 * wave) * day_var
+            motion = False
+            light_on = True
+    else:
+        # Pazar: düşük bekleme yükü + kısa süreli açık unutulan aydınlatma
+        if 11.0 <= hm < 12.5 and (day_seed % 2 == 0):
+            current_a = (1.44 + 0.12 * wave) * day_var
+            motion = False
+            light_on = True
+
+    return round(current_a, 3), motion, light_on
+
+
+def _build_mock_carbon_analytics(range_key="7d"):
+    """Seçilen zaman aralığı için fiziksel formüllerle tam uyumlu mock karbon ayak izi verisi üretir."""
+    now_tr = datetime.utcnow() + timedelta(hours=3)
+    hourly_mode = range_key == "24h"
+    dt_sec = 1800.0  # 30 dakikalık dilimler
+
+    slots = []
+    if hourly_mode:
+        end_hour = now_tr.replace(minute=0, second=0, microsecond=0)
+        start_dt = end_hour - timedelta(hours=23)
+        cur = start_dt
+        while cur <= end_hour + timedelta(minutes=30):
+            slots.append(cur)
+            cur += timedelta(minutes=30)
+    else:
+        days_count = {"7d": 7, "15d": 15, "all": 30}.get(range_key, 7)
+        start_day = (now_tr - timedelta(days=days_count - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        end_slot = now_tr.replace(hour=23, minute=30, second=0, microsecond=0)
+        cur = start_day
+        while cur <= end_slot:
+            slots.append(cur)
+            cur += timedelta(minutes=30)
+
+    total_kwh = 0.0
+    waste_kwh = 0.0
+    active_kwh = 0.0
+    total_sec = 0.0
+    waste_sec = 0.0
+    weighted_power_sum = 0.0
+    consuming_sec = 0.0
+
+    buckets = {}
+    detailed_slices = []
+
+    for slot_dt in slots:
+        current_a, motion, light_on = _mock_slot_profile(slot_dt)
+        power_w = GRID_VOLTAGE_V * current_a * POWER_FACTOR
+        slice_kwh = (power_w / 1000.0) * (dt_sec / 3600.0)
+        slice_co2_kg = slice_kwh * TR_EMISSION_FACTOR_KG_PER_KWH
+
+        is_consuming = (current_a > 0.08) or light_on
+        is_waste = (not motion) and is_consuming
+
+        total_kwh += slice_kwh
+        total_sec += dt_sec
+        if is_consuming:
+            weighted_power_sum += power_w * dt_sec
+            consuming_sec += dt_sec
+
+        if is_waste:
+            waste_kwh += slice_kwh
+            waste_sec += dt_sec
+        else:
+            active_kwh += slice_kwh
+
+        if hourly_mode:
+            b_key = slot_dt.strftime("%Y-%m-%d %H:00")
+            lbl = slot_dt.strftime("%H:00")
+            sub_lbl = "Bugün" if slot_dt.date() == now_tr.date() else "Dün"
+            next_h = (slot_dt.replace(minute=0) + timedelta(hours=1)).strftime("%H:00")
+            full_lbl = f"{slot_dt.strftime('%d.%m.%Y')} • {lbl} - {next_h}"
+        else:
+            b_key = slot_dt.strftime("%Y-%m-%d")
+            lbl = slot_dt.strftime("%d.%m")
+            sub_lbl = TR_DAYS_SHORT[slot_dt.weekday()]
+            full_lbl = f"{slot_dt.strftime('%d.%m.%Y')} ({TR_DAYS_FULL[slot_dt.weekday()]})"
+
+        if b_key not in buckets:
+            buckets[b_key] = {
+                "label": lbl,
+                "sublabel": sub_lbl,
+                "full_label": full_lbl,
+                "is_weekend": slot_dt.weekday() >= 5,
+                "active_co2_g": 0.0,
+                "waste_co2_g": 0.0,
+                "energy_wh": 0.0,
+            }
+
+        if is_waste:
+            buckets[b_key]["waste_co2_g"] += slice_co2_kg * 1000.0
+        else:
+            buckets[b_key]["active_co2_g"] += slice_co2_kg * 1000.0
+        buckets[b_key]["energy_wh"] += slice_kwh * 1000.0
+
+        detailed_slices.append({
+            "timestamp": slot_dt.strftime("%Y-%m-%d %H:%M:%S"),
+            "current_a": round(current_a, 3),
+            "power_w": round(power_w, 2),
+            "duration_s": round(dt_sec, 1),
+            "motion": motion,
+            "status": "ISRAF (Bos Sinif)" if is_waste else "VERIMLI / NORMAL",
+            "energy_wh": round(slice_kwh * 1000.0, 4),
+            "co2_g": round(slice_co2_kg * 1000.0, 4),
+        })
+
+    total_co2_kg = total_kwh * TR_EMISSION_FACTOR_KG_PER_KWH
+    waste_co2_kg = waste_kwh * TR_EMISSION_FACTOR_KG_PER_KWH
+    active_co2_kg = active_kwh * TR_EMISSION_FACTOR_KG_PER_KWH
+    waste_ratio_pct = (waste_kwh / total_kwh * 100.0) if total_kwh > 0 else 0.0
+
+    # Anlık gösterge için mevcut Türkiye saatine karşılık gelen dilim
+    now_slot = now_tr.replace(minute=30 if now_tr.minute >= 30 else 0, second=0, microsecond=0)
+    live_i, _, _ = _mock_slot_profile(now_slot)
+    latest_power_w = GRID_VOLTAGE_V * live_i * POWER_FACTOR
+    avg_consuming_power_w = (weighted_power_sum / consuming_sec) if consuming_sec > 0 else latest_power_w
+
+    series = [
+        {
+            "label": b["label"],
+            "sublabel": b["sublabel"],
+            "full_label": b["full_label"],
+            "is_weekend": b["is_weekend"],
+            "active_co2_g": round(b["active_co2_g"], 2),
+            "waste_co2_g": round(b["waste_co2_g"], 2),
+            "energy_wh": round(b["energy_wh"], 2),
+        }
+        for b in buckets.values()
+    ]
+
+    return {
+        "ok": True,
+        "is_mock": True,
+        "range": range_key,
+        "sample_count": int(total_sec / 60.0),  # Dakikalık örneklem eşdeğeri
+        "monitored_hours": round(total_sec / 3600.0, 1),
+        "constants": {
+            "voltage_v": GRID_VOLTAGE_V,
+            "power_factor": POWER_FACTOR,
+            "emission_factor_kg_per_kwh": TR_EMISSION_FACTOR_KG_PER_KWH,
+            "tree_annual_co2_kg": TREE_ANNUAL_CO2_KG,
+            "tariff_tl_per_kwh": ELECTRICITY_TARIFF_TL_PER_KWH,
+        },
+        "summary": {
+            "energy_wh": round(total_kwh * 1000.0, 2),
+            "energy_kwh": round(total_kwh, 4),
+            "total_co2_g": round(total_co2_kg * 1000.0, 2),
+            "total_co2_kg": round(total_co2_kg, 4),
+            "waste_co2_g": round(waste_co2_kg * 1000.0, 2),
+            "waste_co2_kg": round(waste_co2_kg, 4),
+            "active_co2_g": round(active_co2_kg * 1000.0, 2),
+            "waste_ratio_pct": round(waste_ratio_pct, 1),
+            "latest_current_a": round(live_i, 2),
+            "latest_power_w": round(latest_power_w, 1),
+            "latest_co2_rate_g_per_h": round((latest_power_w / 1000.0) * TR_EMISSION_FACTOR_KG_PER_KWH * 1000.0, 2),
+            "avg_consuming_power_w": round(avg_consuming_power_w, 1),
+            "cost_tl": round(total_kwh * ELECTRICITY_TARIFF_TL_PER_KWH, 2),
+            "waste_cost_tl": round(waste_kwh * ELECTRICITY_TARIFF_TL_PER_KWH, 2),
+            "tree_year_equiv": round(total_co2_kg / TREE_ANNUAL_CO2_KG, 5),
+        },
+        "series": series,
+        "slices": detailed_slices,
+    }
+
+
 @app.route("/api/carbon/analytics", methods=["GET"])
 @login_required
 def api_carbon_analytics():
     range_key = request.args.get("range", "7d")
     if range_key not in ("24h", "7d", "15d", "all"):
         range_key = "7d"
+    source = request.args.get("source", "mock")
     try:
-        rows = _fetch_carbon_rows(range_key)
-        result = _compute_carbon_analytics(rows, range_key)
+        if source == "live":
+            rows = _fetch_carbon_rows(range_key)
+            result = _compute_carbon_analytics(rows, range_key)
+        else:
+            result = _build_mock_carbon_analytics(range_key)
         result.pop("slices", None)
         return jsonify(result)
     except Exception as e:
@@ -922,8 +1166,12 @@ def api_carbon_export_csv():
     range_key = request.args.get("range", "7d")
     if range_key not in ("24h", "7d", "15d", "all"):
         range_key = "7d"
-    rows = _fetch_carbon_rows(range_key)
-    result = _compute_carbon_analytics(rows, range_key)
+    source = request.args.get("source", "mock")
+    if source == "live":
+        rows = _fetch_carbon_rows(range_key)
+        result = _compute_carbon_analytics(rows, range_key)
+    else:
+        result = _build_mock_carbon_analytics(range_key)
     s = result["summary"]
 
     buf = io.StringIO()
@@ -970,4 +1218,6 @@ def api_carbon_export_csv():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
+    is_local = os.getenv("RENDER") != "true"
+    app.config["TEMPLATES_AUTO_RELOAD"] = is_local
+    app.run(host="0.0.0.0", port=port, debug=is_local)
