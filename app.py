@@ -9,27 +9,29 @@ import math
 import os
 import re
 import mimetypes
+import threading
 from dotenv import load_dotenv
 
 mimetypes.add_type("model/gltf-binary", ".glb")
 import json
 import paho.mqtt.publish as publish
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
-print("🚀 APP.PY BAŞLADI")
-
-last_motion_time = datetime.now()
-
-light_alert_sent = False
+print("🚀 APP.PY BAŞLADI", flush=True)
 
 LIGHT_THRESHOLD = 500
-
+GAS_THRESHOLD = int(os.getenv("GAS_THRESHOLD", "2000"))
 
 light_state = False
 
 # 🔥 Firebase Admin
-import firebase_admin
-from firebase_admin import credentials, messaging
+try:
+    import firebase_admin
+    from firebase_admin import credentials, messaging
+except ImportError:
+    firebase_admin = None
+    credentials = None
+    messaging = None
 
 load_dotenv()
 
@@ -44,73 +46,229 @@ CORS(app)
 MQTT_BROKER = "broker.hivemq.com"
 MQTT_TOPIC = "dijitalikiz/lab1/led"
 
-# 🔑 Firebase Admin init (ENV'den)
-# cred_json = json.loads(os.getenv("FIREBASE_CREDENTIALS"))
-# cred = credentials.Certificate(cred_json)
-
-# if not firebase_admin._apps:
-#     firebase_admin.initialize_app(cred)
-
 # 🌍 ENV
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+SUPABASE_URL = (os.getenv("SUPABASE_URL") or "").rstrip("/")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY") or ""
+FIREBASE_PUSH_ENABLED = os.getenv("FIREBASE_PUSH_ENABLED", "true").strip().lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+)
+
+FIREBASE_READY = False
+FIREBASE_INIT_ERROR = None
+_firebase_lock = threading.Lock()
 
 
+def _ensure_firebase_ready():
+    """Firebase Admin SDK'yı FIREBASE_CREDENTIALS ENV veya dosya yolundan güvenli şekilde başlatır."""
+    global FIREBASE_READY, FIREBASE_INIT_ERROR
 
-# 🧠 state
-last_state = {
-    "gas_alert": False,
-    "flame_alert": False
-}
+    if not FIREBASE_PUSH_ENABLED:
+        FIREBASE_INIT_ERROR = "FIREBASE_PUSH_ENABLED=false"
+        return False
+
+    if firebase_admin is None or credentials is None or messaging is None:
+        FIREBASE_READY = False
+        FIREBASE_INIT_ERROR = "firebase-admin paketi kurulu değil."
+        return False
+
+    if firebase_admin._apps:
+        FIREBASE_READY = True
+        FIREBASE_INIT_ERROR = None
+        return True
+
+    with _firebase_lock:
+        if firebase_admin._apps:
+            FIREBASE_READY = True
+            FIREBASE_INIT_ERROR = None
+            return True
+
+        try:
+            raw_creds = (os.getenv("FIREBASE_CREDENTIALS") or "").strip()
+            cred_path = (
+                os.getenv("FIREBASE_CREDENTIALS_PATH")
+                or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+                or ""
+            ).strip()
+
+            cred = None
+            if raw_creds:
+                cred_json = json.loads(raw_creds)
+                if isinstance(cred_json.get("private_key"), str):
+                    cred_json["private_key"] = cred_json["private_key"].replace("\\n", "\n")
+                cred = credentials.Certificate(cred_json)
+            elif cred_path and os.path.isfile(cred_path):
+                cred = credentials.Certificate(cred_path)
+            else:
+                FIREBASE_READY = False
+                FIREBASE_INIT_ERROR = "FIREBASE_CREDENTIALS ortam değişkeni tanımlı değil."
+                print(f"⚠️ {FIREBASE_INIT_ERROR}", flush=True)
+                return False
+
+            firebase_admin.initialize_app(cred)
+            FIREBASE_READY = True
+            FIREBASE_INIT_ERROR = None
+            print("✅ Firebase Admin SDK başlatıldı.", flush=True)
+            return True
+        except Exception as e:
+            FIREBASE_READY = False
+            FIREBASE_INIT_ERROR = str(e)
+            print(f"❌ Firebase Admin init hatası: {e}", flush=True)
+            return False
+
+
+_ensure_firebase_ready()
+
+# 🧠 Oda bazlı alarm durumu & eşzamanlılık kilidi
+_alert_lock = threading.Lock()
+_room_alert_state = {}
+
+
+def _get_room_state(room_code):
+    code = _normalize_room_code(room_code)
+    st = _room_alert_state.get(code)
+    if st is None:
+        st = {
+            "gas_alert": False,
+            "flame_alert": False,
+            "light_alert": False,
+            "last_motion_time": datetime.now(),
+        }
+        _room_alert_state[code] = st
+    return st
+
 
 headers = {
     "apikey": SUPABASE_KEY,
-    "Authorization": f"Bearer {SUPABASE_KEY}"
+    "Authorization": f"Bearer {SUPABASE_KEY}",
 }
 
-# 📲 PUSH
-def send_push(title, body):
 
-    FIREBASE_PUSH_ENABLED = False  # Geçici olarak kapalı
-
-    # 🔥 Firebase kapalıysa fonksiyonu burada durdurur:
-    if not FIREBASE_PUSH_ENABLED:
+def _delete_stale_fcm_token(token):
+    if not token or not SUPABASE_URL or not SUPABASE_KEY:
         return
-    
+    try:
+        requests.delete(
+            f"{SUPABASE_URL}/rest/v1/fcm_tokens",
+            headers=headers,
+            params={"token": f"eq.{token}"},
+            timeout=8,
+        )
+        print("🧹 Geçersiz FCM token silindi.", flush=True)
+    except Exception as e:
+        print(f"⚠️ Geçersiz token silinemedi: {e}", flush=True)
+
+
+# 📲 PUSH
+def send_push(title, body, data=None):
+    if not FIREBASE_PUSH_ENABLED:
+        print("ℹ️ Push devre dışı (FIREBASE_PUSH_ENABLED=false)", flush=True)
+        return {"ok": False, "sent": 0, "failed": 0, "total": 0, "reason": "disabled"}
+
+    if not _ensure_firebase_ready():
+        print(f"⚠️ Push gönderilemedi: {FIREBASE_INIT_ERROR}", flush=True)
+        return {
+            "ok": False,
+            "sent": 0,
+            "failed": 0,
+            "total": 0,
+            "reason": FIREBASE_INIT_ERROR or "firebase_not_ready",
+        }
+
     try:
         r = requests.get(
-            f"{SUPABASE_URL}/rest/v1/fcm_tokens?select=token",
-            headers=headers
+            f"{SUPABASE_URL}/rest/v1/fcm_tokens",
+            headers=headers,
+            params={"select": "token"},
+            timeout=10,
         )
+        if r.status_code != 200:
+            print(f"❌ Token çekme hatası ({r.status_code}): {r.text}", flush=True)
+            return {
+                "ok": False,
+                "sent": 0,
+                "failed": 0,
+                "total": 0,
+                "reason": f"supabase_http_{r.status_code}",
+            }
 
-        tokens = r.json()
+        rows = r.json() if isinstance(r.json(), list) else []
+        unique_tokens = []
+        seen = set()
+        for row in rows:
+            t = (row.get("token") or "").strip() if isinstance(row, dict) else ""
+            if t and t not in seen:
+                seen.add(t)
+                unique_tokens.append(t)
 
-        print("🚀 PUSH DENENIYOR")
-        print("📱 TOKEN SAYISI:", len(tokens))
+        print(f"🚀 PUSH DENENİYOR: '{title}' | Benzersiz token sayısı: {len(unique_tokens)}", flush=True)
 
-        for row in tokens:
+        str_data = {str(k): str(v) for k, v in (data or {}).items() if v is not None}
+        sent = 0
+        failed = 0
+        errors = []
 
-            token = row["token"]
-
+        for token in unique_tokens:
             try:
                 message = messaging.Message(
                     notification=messaging.Notification(
                         title=title,
                         body=body,
                     ),
+                    data=str_data,
+                    android=messaging.AndroidConfig(
+                        priority="high",
+                        notification=messaging.AndroidNotification(
+                            channel_id="twinsense_alerts",
+                            sound="default",
+                            priority="max",
+                            default_vibrate_timings=True,
+                        ),
+                    ),
+                    apns=messaging.APNSConfig(
+                        headers={"apns-priority": "10"},
+                        payload=messaging.APNSPayload(
+                            aps=messaging.Aps(sound="default"),
+                        ),
+                    ),
                     token=token,
                 )
 
                 response = messaging.send(message)
+                sent += 1
+                print(f"✅ Push gönderildi: {response}", flush=True)
 
-                print("✅ Push gönderildi")
-                print("Firebase Response:", response)
-
+            except messaging.UnregisteredError as e:
+                failed += 1
+                errors.append(f"unregistered: {e}")
+                print(f"❌ Kayıtsız FCM token (siliniyor): {e}", flush=True)
+                _delete_stale_fcm_token(token)
+            except messaging.SenderIdMismatchError as e:
+                failed += 1
+                errors.append(f"sender_id_mismatch: {e}")
+                print(f"❌ FCM proje/sender uyuşmazlığı (token siliniyor): {e}", flush=True)
+                _delete_stale_fcm_token(token)
             except Exception as e:
-                print("❌ Push hatası:", e)
+                failed += 1
+                err_txt = str(e)
+                errors.append(err_txt)
+                print(f"❌ Push hatası: {err_txt}", flush=True)
+                if "Requested entity was not found" in err_txt or "not a valid FCM registration token" in err_txt:
+                    _delete_stale_fcm_token(token)
+
+        return {
+            "ok": sent > 0,
+            "sent": sent,
+            "failed": failed,
+            "total": len(unique_tokens),
+            "errors": errors[:5],
+        }
 
     except Exception as e:
-        print("❌ Token çekme hatası:", e)
+        print(f"❌ Token çekme hatası: {e}", flush=True)
+        return {"ok": False, "sent": 0, "failed": 0, "total": 0, "reason": str(e)}
 
 ROOM_ALIASES = {"lab1": "oda_06", "lab_1": "oda_06"}
 _room_cache = {}
@@ -162,35 +320,63 @@ def _get_room_meta(room_code="oda_06"):
 @app.route("/api/token", methods=["POST"])
 def save_token():
     data = request.get_json(silent=True) or {}
-    token = data.get("token")
+    token = (data.get("token") or "").strip()
 
-    if token:
+    if not token:
+        return jsonify({"status": "ignored", "error": "token eksik"}), 400
+
+    admin_id = (session.get("admin_user") or {}).get("id")
+    json_headers = {
+        **headers,
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+
+    try:
+        existing_res = requests.get(
+            f"{SUPABASE_URL}/rest/v1/fcm_tokens",
+            headers=headers,
+            params={"token": f"eq.{token}", "select": "id,admin_id", "limit": "1"},
+            timeout=10,
+        )
+        existing_rows = existing_res.json() if existing_res.status_code == 200 else []
+        if isinstance(existing_rows, list) and existing_rows:
+            if admin_id is not None and existing_rows[0].get("admin_id") != admin_id:
+                requests.patch(
+                    f"{SUPABASE_URL}/rest/v1/fcm_tokens",
+                    headers=json_headers,
+                    params={"token": f"eq.{token}"},
+                    json={"admin_id": admin_id},
+                    timeout=10,
+                )
+            return {"status": "ok", "updated": True}
+
         payload = {"token": token}
-        admin_id = (session.get("admin_user") or {}).get("id")
         if admin_id is not None:
             payload["admin_id"] = admin_id
 
-        post_headers = {
-            **headers,
-            "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates",
-        }
         res = requests.post(
             f"{SUPABASE_URL}/rest/v1/fcm_tokens",
-            headers=post_headers,
+            headers=json_headers,
             json=payload,
             timeout=10,
         )
         # Migration öncesi admin_id sütunu yoksa geriye dönük güvenli kayıt
         if res.status_code >= 400 and "admin_id" in payload:
-            requests.post(
+            res = requests.post(
                 f"{SUPABASE_URL}/rest/v1/fcm_tokens",
-                headers=post_headers,
+                headers=json_headers,
                 json={"token": token},
                 timeout=10,
             )
+        if res.status_code >= 400:
+            print(f"❌ FCM token kayıt hatası ({res.status_code}): {res.text}", flush=True)
+            return jsonify({"status": "error", "detail": res.text}), 500
+    except Exception as e:
+        print(f"❌ FCM token kayıt istisnası: {e}", flush=True)
+        return jsonify({"status": "error", "detail": str(e)}), 500
 
-    return {"status": "ok"}
+    return {"status": "ok", "created": True}
 
 
 def save_event(event_type, message, value=None, room_code="oda_06", admin_id=None):
@@ -218,87 +404,167 @@ def save_event(event_type, message, value=None, room_code="oda_06", admin_id=Non
         "Content-Type": "application/json",
         "Prefer": "return=minimal",
     }
-    res = requests.post(
-        f"{SUPABASE_URL}/rest/v1/notification_logs",
-        headers=post_headers,
-        json=enriched_payload,
-        timeout=10,
-    )
-    if res.status_code >= 400 and enriched_payload != base_payload:
-        requests.post(
+    try:
+        res = requests.post(
             f"{SUPABASE_URL}/rest/v1/notification_logs",
             headers=post_headers,
-            json=base_payload,
+            json=enriched_payload,
             timeout=10,
         )
+        if res.status_code >= 400 and enriched_payload != base_payload:
+            res = requests.post(
+                f"{SUPABASE_URL}/rest/v1/notification_logs",
+                headers=post_headers,
+                json=base_payload,
+                timeout=10,
+            )
+        if res.status_code >= 400:
+            print(f"❌ notification_logs kayıt hatası ({res.status_code}): {res.text}", flush=True)
+            return False
+        print(f"📝 Sistem günlüğüne yazıldı: type={event_type}, value={value}, room={room_code}", flush=True)
+        return True
+    except Exception as e:
+        print(f"❌ notification_logs istisnası: {e}", flush=True)
+        return False
 
+
+def _recently_logged(event_type, room_code="oda_06", cooldown_seconds=15):
+    """Aynı oda ve olay tipi için çoklu worker / eşzamanlı istek kaynaklı mükerrer kaydı önler."""
+    try:
+        params = {
+            "select": "id,created_at",
+            "type": f"eq.{event_type}",
+            "order": "created_at.desc",
+            "limit": "1",
+        }
+        room_id = _get_room_id(room_code)
+        if room_id is not None:
+            params["room_id"] = f"eq.{room_id}"
+
+        res = requests.get(
+            f"{SUPABASE_URL}/rest/v1/notification_logs",
+            headers=headers,
+            params=params,
+            timeout=6,
+        )
+        if res.status_code != 200:
+            return False
+        rows = res.json()
+        if not isinstance(rows, list) or not rows:
+            return False
+
+        raw_ts = str(rows[0].get("created_at") or "").strip().replace("Z", "+00:00")
+        if not raw_ts:
+            return False
+        dt = datetime.fromisoformat(raw_ts)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - dt.astimezone(timezone.utc)).total_seconds()
+        return 0 <= age < cooldown_seconds
+    except Exception:
+        return False
+
+
+def _to_float(val, default=0.0):
+    try:
+        return float(val) if val is not None else default
+    except (TypeError, ValueError):
+        return default
 
 
 # 🧠 AKILLI KONTROL
-def check_and_notify(sensor):
-    global last_motion_time
-    global light_alert_sent
+def check_and_notify(sensor, room_code="oda_06"):
+    if not isinstance(sensor, dict) or not sensor:
+        return []
 
-    print("🔥 check_and_notify çalıştı")
-    print("📊 Sensor:", sensor)
+    code = _normalize_room_code(room_code)
+    room_meta = _get_room_meta(code) or {}
+    room_label = room_meta.get("name") or ("LAB 1" if code == "oda_06" else code.upper())
 
-    gas = sensor.get("gas", 0)
-    flame = sensor.get("flame_detected", False)
-    motion = sensor.get("motion_detected", False)
-    light_value = sensor.get("light_value", 0)  # eğer sayı olarak geliyorsa
-    light_detected = sensor.get("light_detected", False)
+    gas = _to_float(sensor.get("gas"), 0.0)
+    gas_alarm = bool(sensor.get("gas_alarm"))
+    flame = bool(sensor.get("flame_detected"))
+    motion = bool(sensor.get("motion_detected"))
+    light_value = _to_float(sensor.get("light_value"), 0.0)
+    has_light_flag = "light_detected" in sensor and sensor.get("light_detected") is not None
+    light_detected = bool(sensor.get("light_detected")) if has_light_flag else (light_value > LIGHT_THRESHOLD)
 
-    # 🚨 GAZ
-    if gas > 2000:
-        if not last_state["gas_alert"]:
-            send_push("🚨 Gaz Tehlikesi!", f"Değer: {gas}")
-            save_event("gas", "Gaz seviyesi kritik", gas)
-            last_state["gas_alert"] = True
-    else:
-        last_state["gas_alert"] = False
+    triggered = []
+    now = datetime.now()
 
-    # 🚶 HAREKET
-    if motion:
-        last_motion_time = datetime.now()
-        print("🚶 Hareket algılandı")
-    
+    with _alert_lock:
+        state = _get_room_state(code)
 
-    # 🔥 ALEV
-    if flame:
-        if not last_state["flame_alert"]:
-            send_push("🔥 Alev Algılandı!", "Acil kontrol gerekli!")
-            save_event("flame", "Alev algılandı")
-            last_state["flame_alert"] = True
-    else:
-        last_state["flame_alert"] = False
+        # 🚨 GAZ (hem dijital gas_alarm pini hem analog gas > GAS_THRESHOLD kontrolü)
+        is_gas_danger = gas_alarm or (gas > GAS_THRESHOLD)
+        if is_gas_danger:
+            if not state["gas_alert"]:
+                if not _recently_logged("gas", code, cooldown_seconds=15):
+                    gas_val = int(round(gas))
+                    log_msg = (
+                        f"{room_label}: Gaz seviyesi kritik"
+                        if gas > GAS_THRESHOLD
+                        else f"{room_label}: Gaz alarmı algılandı"
+                    )
+                    push_body = (
+                        f"{room_label} gaz tehlikesi! Değer: {gas_val}"
+                        if gas_val > 0
+                        else f"{room_label} gaz sensörü alarmı tetiklendi! Acil kontrol gerekli."
+                    )
+                    save_event("gas", log_msg, gas_val, room_code=code)
+                    send_push(
+                        "🚨 Gaz Tehlikesi!",
+                        push_body,
+                        data={"type": "gas", "room_code": code, "value": gas_val},
+                    )
+                    triggered.append("gas")
+                state["gas_alert"] = True
+        else:
+            state["gas_alert"] = False
 
-    # 💡 IŞIK KONTROLÜ
+        # 🚶 HAREKET
+        if motion:
+            state["last_motion_time"] = now
 
-    inactive = (
-        datetime.now() - last_motion_time
-    ) > timedelta(minutes=1)  # test için
+        # 🔥 ALEV
+        if flame:
+            if not state["flame_alert"]:
+                if not _recently_logged("flame", code, cooldown_seconds=15):
+                    flame_val = sensor.get("flame_value")
+                    save_event(
+                        "flame",
+                        f"{room_label}: Alev algılandı",
+                        flame_val if flame_val is not None else None,
+                        room_code=code,
+                    )
+                    send_push(
+                        "🔥 Alev Algılandı!",
+                        f"{room_label} sınıfında alev algılandı! Acil kontrol gerekli!",
+                        data={"type": "flame", "room_code": code},
+                    )
+                    triggered.append("flame")
+                state["flame_alert"] = True
+        else:
+            state["flame_alert"] = False
 
-    light_on = (
-        light_detected or
-        light_value > LIGHT_THRESHOLD
-    )
+        # 💡 IŞIK KONTROLÜ
+        inactive = (now - state["last_motion_time"]) > timedelta(minutes=1)
+        if inactive and light_detected:
+            if not state["light_alert"]:
+                if not _recently_logged("light", code, cooldown_seconds=120):
+                    save_event("light", f"{room_label}: Işık açık kaldı", room_code=code)
+                    send_push(
+                        "💡 Işıklar Açık Kalmış",
+                        f"{room_label} sınıfında uzun süredir hareket yok ancak ışıklar açık görünüyor.",
+                        data={"type": "light", "room_code": code},
+                    )
+                    print(f"💡 {room_label} ışık uyarısı gönderildi", flush=True)
+                    triggered.append("light")
+                state["light_alert"] = True
+        else:
+            state["light_alert"] = False
 
-    if inactive and light_on:
-
-        if not light_alert_sent:
-
-            send_push(
-                "💡 Işıklar Açık Kalmış",
-                "LAB 1 sınıfında uzun süredir hareket yok ancak ışıklar açık görünüyor."
-            )
-            save_event("light", "Işık açık kaldı")
-
-            print("💡 LAB 1 ışık uyarısı gönderildi")
-
-            light_alert_sent = True
-
-    else:
-        light_alert_sent = False
+    return triggered
 
 # 🌐 SAYFALAR & YÖNETİCİ KİMLİK DOĞRULAMA (SEÇENEK A)
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -670,9 +936,60 @@ def live():
     sensor = data[0]
 
     # 🔥 AKILLI BİLDİRİM
-    check_and_notify(sensor)
+    check_and_notify(sensor, room_code=room_code)
 
     return jsonify(sensor)
+
+
+@app.route("/api/internal/sensor-alert", methods=["POST"])
+def internal_sensor_alert():
+    """MQTT subscriber tarafından yeni sensör verisi geldiğinde (uygulama kapalıyken bile) çağrılır."""
+    expected_key = (os.getenv("INTERNAL_ALERT_KEY") or SUPABASE_KEY or "").strip()
+    provided_key = (request.headers.get("X-Internal-Key") or "").strip()
+    if not expected_key or provided_key != expected_key:
+        return jsonify({"ok": False, "error": "Yetkisiz istek."}), 401
+
+    body = request.get_json(silent=True) or {}
+    sensor = body.get("sensor") if isinstance(body.get("sensor"), dict) else body
+    room_code = _normalize_room_code(body.get("room_code") or "oda_06")
+    triggered = check_and_notify(sensor, room_code=room_code)
+    return jsonify({"ok": True, "room_code": room_code, "triggered": triggered})
+
+
+@app.route("/api/notifications/status", methods=["GET"])
+@login_required
+def notifications_status():
+    ready = _ensure_firebase_ready()
+    token_count = 0
+    try:
+        r = requests.get(
+            f"{SUPABASE_URL}/rest/v1/fcm_tokens",
+            headers=headers,
+            params={"select": "token"},
+            timeout=8,
+        )
+        if r.status_code == 200 and isinstance(r.json(), list):
+            token_count = len({(row.get("token") or "").strip() for row in r.json() if row.get("token")})
+    except Exception:
+        pass
+    return jsonify({
+        "ok": True,
+        "push_enabled": FIREBASE_PUSH_ENABLED,
+        "firebase_ready": ready,
+        "firebase_error": FIREBASE_INIT_ERROR,
+        "registered_tokens": token_count,
+        "gas_threshold": GAS_THRESHOLD,
+    })
+
+
+@app.route("/api/notifications/test", methods=["POST"])
+@login_required
+def notifications_test():
+    body = request.get_json(silent=True) or {}
+    title = (body.get("title") or "🔔 TwinSense Test Bildirimi").strip()
+    message = (body.get("body") or "Push bildirim sistemi aktif ve çalışıyor.").strip()
+    result = send_push(title, message, data={"type": "test", "room_code": "oda_06"})
+    return jsonify(result), (200 if result.get("ok") else 500)
 
 
 @app.route("/api/events")

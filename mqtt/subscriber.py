@@ -1,5 +1,6 @@
 import json
 import os
+import threading
 import time
 from datetime import datetime, timedelta
 import paho.mqtt.client as mqtt
@@ -11,6 +12,9 @@ load_dotenv()
 
 SUPABASE_URL = (os.getenv("SUPABASE_URL") or "").rstrip("/")
 KEY = os.getenv("SUPABASE_KEY") or ""
+BACKEND_URL = (os.getenv("BACKEND_URL") or "https://twinsense-backend.onrender.com").rstrip("/")
+INTERNAL_ALERT_KEY = (os.getenv("INTERNAL_ALERT_KEY") or KEY).strip()
+GAS_THRESHOLD = int(os.getenv("GAS_THRESHOLD", "2000"))
 
 print("URL:", SUPABASE_URL)
 print("KEY:", "OK" if KEY else "YOK")
@@ -35,6 +39,8 @@ _room_id_by_code = {}
 _node_by_device_code = {}
 _node_by_room_id = {}
 _last_heartbeat_ts = {}
+_last_alert_sync_ts = {}
+_last_urgent_state = {}
 _schema_ready = False
 _last_cache_refresh = 0.0
 
@@ -139,6 +145,69 @@ def _touch_node_heartbeat(sensor_node_id):
         pass
 
 
+def _resolve_room_code(topic_str, raw_room_code):
+    topic_slug = topic_str.split("/")[-1].strip().lower() if "/" in topic_str else ""
+    rcode = str(raw_room_code or topic_slug or "oda_06").strip().lower()
+    return ROOM_ALIASES.get(rcode, rcode or "oda_06")
+
+
+def _send_alert_to_backend(room_code, sensor_snapshot):
+    try:
+        res = requests.post(
+            f"{BACKEND_URL}/api/internal/sensor-alert",
+            headers={
+                "Content-Type": "application/json",
+                "X-Internal-Key": INTERNAL_ALERT_KEY,
+            },
+            json={
+                "room_code": room_code,
+                "sensor": sensor_snapshot,
+            },
+            timeout=15,
+        )
+        if res.status_code == 200:
+            body = res.json() if res.content else {}
+            triggered = body.get("triggered") or []
+            if triggered:
+                print(f"🚨 Backend alarm tetiklendi ({room_code}): {triggered}")
+        else:
+            print(f"⚠️ Backend alarm yanıtı ({res.status_code}): {res.text[:200]}")
+    except Exception as e:
+        print(f"⚠️ Backend alarm bildirimi gönderilemedi: {e}")
+
+
+def _maybe_notify_backend(room_code, sensor_data):
+    """Uygulama kapalıyken bile gaz/alev/ışık alarmlarının anında günlüğe yazılıp push atılmasını sağlar."""
+    if not BACKEND_URL or not INTERNAL_ALERT_KEY:
+        return
+
+    try:
+        gas = float(sensor_data.get("gas") or 0)
+    except (TypeError, ValueError):
+        gas = 0.0
+
+    is_urgent = bool(sensor_data.get("gas_alarm")) or (gas > GAS_THRESHOLD) or bool(sensor_data.get("flame_detected"))
+    was_urgent = _last_urgent_state.get(room_code, False)
+    _last_urgent_state[room_code] = is_urgent
+
+    now_ts = time.time()
+    last_ts = _last_alert_sync_ts.get(room_code, 0.0)
+
+    # Acil durum (gaz/alev) başladığında veya bittiğinde anında, normal durumda 20 sn'de 1 senkronla
+    state_changed = is_urgent != was_urgent
+    min_interval = 5.0 if is_urgent else 20.0
+    if not state_changed and (now_ts - last_ts) < min_interval:
+        return
+
+    _last_alert_sync_ts[room_code] = now_ts
+    snapshot = dict(sensor_data)
+    threading.Thread(
+        target=_send_alert_to_backend,
+        args=(room_code, snapshot),
+        daemon=True,
+    ).start()
+
+
 def on_connect(client, userdata, flags, rc):
     if rc == 0:
         print("✅ MQTT Bağlandı")
@@ -193,6 +262,8 @@ def on_message(client, userdata, msg):
         if response.status_code in (200, 201):
             print(f"✅ Supabase kaydedildi (room_id={room_id}, node_id={sensor_node_id})")
             _touch_node_heartbeat(sensor_node_id)
+            resolved_room_code = _resolve_room_code(msg.topic, raw_room_code)
+            _maybe_notify_backend(resolved_room_code, data)
         else:
             print("❌ DB hata:", response.text)
 
